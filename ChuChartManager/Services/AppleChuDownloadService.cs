@@ -13,6 +13,7 @@ public sealed class AppleChuDownloadService
     private const string CiArtifactName = "AppleChu";
     private const string GameProxyAsset = "winhttp.dll";
     private const string AmdaemonProxyAsset = "winmm.dll";
+    private const string ConfiguratorAsset = "AppleChuConfig.exe";
     private const string ExampleConfigAsset = "AppleChu.example.toml";
     private const string FullConfigAsset = "AppleChu.full.toml";
     private const int MaximumDownloadLength = 64 * 1024 * 1024;
@@ -22,7 +23,10 @@ public sealed class AppleChuDownloadService
     public sealed record ReleaseChannel(string Version);
     public sealed record CiChannel(string Version, string Commit, DateTimeOffset CreatedAt);
     public sealed record ChannelInfo(ReleaseChannel? Release, CiChannel? Ci);
-    public sealed record DownloadBundle(byte[] GameProxy, byte[] AmdaemonProxy);
+    public sealed record DownloadBundle(
+        byte[] GameProxy,
+        byte[] AmdaemonProxy,
+        byte[]? ConfiguratorExe);
 
     private sealed record ReleaseDescriptor(string Version, AssetDescriptor Package);
     private sealed record CiDescriptor(
@@ -257,23 +261,29 @@ public sealed class AppleChuDownloadService
     {
         using var stream = new MemoryStream(archiveBytes, writable: false);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-        var expectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        var requiredNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             GameProxyAsset,
             AmdaemonProxyAsset,
+        };
+        var allowedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            GameProxyAsset,
+            AmdaemonProxyAsset,
+            ConfiguratorAsset,
             ExampleConfigAsset,
             FullConfigAsset,
         };
         var entries = archive.Entries
             .Where(entry => !string.IsNullOrEmpty(entry.Name))
             .ToArray();
-        if (entries.Length != expectedNames.Count
-            || entries.Any(entry => !expectedNames.Contains(entry.FullName))
-            || expectedNames.Any(name => entries.Count(entry =>
-                string.Equals(entry.FullName, name, StringComparison.OrdinalIgnoreCase)) != 1))
+        if (entries.Any(entry => !allowedNames.Contains(entry.FullName))
+            || requiredNames.Any(name => entries.Count(entry =>
+                string.Equals(entry.FullName, name, StringComparison.OrdinalIgnoreCase)) != 1)
+            || entries.GroupBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() != 1))
         {
             throw new InvalidDataException(
-                $"{PackageAsset} 必须只包含 {string.Join("、", expectedNames)}");
+                $"{PackageAsset} 必须包含 {string.Join("、", requiredNames)}，且不能包含未受信任的文件");
         }
 
         foreach (var entry in entries)
@@ -282,9 +292,13 @@ public sealed class AppleChuDownloadService
                 throw new InvalidDataException($"{PackageAsset} 中的 {entry.FullName} 大小无效");
         }
 
+        var hasConfigurator = entries.Any(entry =>
+            string.Equals(entry.FullName, ConfiguratorAsset, StringComparison.OrdinalIgnoreCase));
+
         return new DownloadBundle(
             ReadEntry(entries, GameProxyAsset),
-            ReadEntry(entries, AmdaemonProxyAsset));
+            ReadEntry(entries, AmdaemonProxyAsset),
+            hasConfigurator ? ReadEntry(entries, ConfiguratorAsset) : null);
     }
 
     private static byte[] ReadEntry(IReadOnlyList<ZipArchiveEntry> entries, string name)

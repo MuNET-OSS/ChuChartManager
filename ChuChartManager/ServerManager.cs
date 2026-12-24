@@ -85,8 +85,9 @@ public static class ServerManager
             .AddSingleton<Services.EmoteWebGlService>()
             .AddSingleton<Services.MateCatalogService>()
             .AddSingleton<Services.MateThumbnailService>()
-            .AddSingleton<Services.AppleChuMetadataService>()
+            .AddSingleton<Services.AppleChuBinaryService>()
             .AddSingleton<Services.AppleChuConfigService>()
+            .AddSingleton<Services.AppleChuEnvironmentService>()
             .AddSingleton<Services.AppleChuDownloadService>()
             .AddEndpointsApiExplorer()
             .Configure<FormOptions>(x =>
