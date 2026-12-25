@@ -61,6 +61,13 @@ about:
   updateAvailable: A new version is available
   viewChangelog: View changelog
 startup:
+  loadingTitle: Loading Data...
+  connecting: Connecting to local service...
+  initializing: Reading game directory...
+  scanningTracks: "Scanning {source} · {scanned} / {total} tracks"
+  scanningSource: "Scanning {source} · {tracks} tracks ({done}/{total})"
+  scannedTracks: "Loaded {tracks} tracks"
+  finalizing: Preparing interface...
   errorTitle: Errors occurred during startup
   fixPrompt: Please review and fix the issues above. Edit or remove the affected files manually if necessary.
 problems:
@@ -336,6 +343,15 @@ ddsExtractor:
   noPath: Please select a file or folder first
   noPathHint: No file selected
   extract: Extract
+  extracting: Extracting…
+  summary: Extraction Results
+  processing: "Processing: {file}"
+  detectedFiles: "{count} file(s) detected"
+  extractedTotal: "{count} DDS extracted"
+  failedCount: "{count} failed"
+  openOutput: Open Folder
+  previewEmpty: Extracted DDS textures will appear here for preview
+  previewCount: "{count} texture(s)"
   done: "Extraction complete: {count} DDS from {files} file(s)"
   failed: Extraction failed
 imgToDds:
@@ -347,9 +363,18 @@ imgToDds:
   bc1: BC1 / DXT1
   bc3: BC3 / DXT5
   bc7: BC7
+  bc1Hint: Opaque textures with smallest size, ideal for jackets
+  bc3Hint: Full alpha channel support with broad compatibility
+  bc7Hint: Highest visual quality for gradients and detailed textures
   width: Output Width
   height: Output Height
   auto: Auto
+  originalSize: Original
+  multipleOf4Warn: Target dimensions are not multiples of 4; BC block compression may distort edges
+  sourceResolution: Source Size
+  sourceInfo: Source File
+  outputResolution: Output Size
+  estimatedSize: Est. DDS Size
   generateMipMaps: Generate Mipmaps
   convert: Convert
   converting: Converting…

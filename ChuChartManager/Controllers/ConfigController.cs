@@ -39,6 +39,7 @@ public class ConfigController : ControllerBase
         scanner.ScanAll();
         StaticSettings.Scanner = scanner;
         StaticSettings.ReadGameVersion();
+        StartupLoader.MarkReady(scanner);
 
         return Ok();
     }
@@ -99,6 +100,7 @@ public class ConfigController : ControllerBase
         scanner.ScanAll();
         StaticSettings.Scanner = scanner;
         StaticSettings.ReadGameVersion();
+        StartupLoader.MarkReady(scanner);
         return Ok();
     }
 

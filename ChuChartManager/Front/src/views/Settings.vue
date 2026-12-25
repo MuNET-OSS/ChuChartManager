@@ -6,6 +6,7 @@ import { selectedThemeHue, selectedThemeName, UIThemes } from '@munet/ui'
 import type { SelectOption } from '@munet/ui'
 import { apiClient } from '@/api'
 import { setStatus } from '@/store/status'
+import { updateOptionDirs, updateAppVersion } from '@/store/refs'
 import { availableLocales, localeLabels, setLocale, locale } from '@/locales'
 import type { Locale } from '@/locales'
 
@@ -61,6 +62,7 @@ async function handleChangeDirectory() {
     gamePath.value = selected
     if (!historyPaths.value.includes(selected))
       historyPaths.value.push(selected)
+    await Promise.all([updateOptionDirs(), updateAppVersion()])
     setStatus(t('settings.switchedTo', { path: selected }))
   } catch (e: any) {
     error.value = t('settings.changeDirectoryFailed')
@@ -78,6 +80,7 @@ async function switchToHistory(path: string) {
       headers: { 'Content-Type': 'application/json' }
     })
     gamePath.value = path
+    await Promise.all([updateOptionDirs(), updateAppVersion()])
     setStatus(t('settings.switchedTo', { path }))
   } catch {
     error.value = t('settings.changeDirectoryFailed')
@@ -128,9 +131,9 @@ async function deleteHistory(path: string) {
           <span class="text-sm break-all select-text">{{ gamePath || '--' }}</span>
         </div>
         <div class="flex items-center gap-3">
-          <Button :disabled="switching" @click="handleChangeDirectory">{{ t('settings.changeDirectory') }}</Button>
+          <Button :ing="switching" :disabled="switching" @click="handleChangeDirectory">{{ t('settings.changeDirectory') }}</Button>
           <Button @click="apiClient.post('/api/Config/SwitchToSetMode')">{{ t('settings.switchMode') }}</Button>
-          <span v-if="error" class="text-red-500 text-sm">{{ error }}</span>
+          <span v-if="error" class="text-ccm-danger text-sm">{{ error }}</span>
         </div>
         <div v-if="historyPaths.length > 0" class="flex flex-col gap-1 mt-2">
           <div class="text-sm op-50 mb-1">{{ t('settings.historyPath') }}</div>
@@ -142,9 +145,13 @@ async function deleteHistory(path: string) {
           >
             <span class="i-material-symbols:folder-outline-rounded text-lg op-70 shrink-0" />
             <span class="text-sm break-all grow">{{ path }}</span>
-            <button class="op-50 hover:op-100 shrink-0" @click.stop="deleteHistory(path)">
-              <span class="i-tabler:trash text-base" />
-            </button>
+            <span
+              role="button"
+              class="p-1 rounded op-50 hover:op-100 hover:text-ccm-danger cursor-pointer shrink-0 transition-colors"
+              @click.stop="deleteHistory(path)"
+            >
+              <span class="i-tabler:trash text-base block" />
+            </span>
           </div>
         </div>
       </div>

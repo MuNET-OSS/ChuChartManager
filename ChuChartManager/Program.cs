@@ -26,10 +26,8 @@ public static class Program
             if (hasGamePath)
             {
                 StaticSettings.GamePath = StaticSettings.Config.GamePath;
-                StaticSettings.ReadGameVersion();
-                var scanner = new MusicScanner(StaticSettings.GamePath);
-                scanner.ScanAll();
-                StaticSettings.Scanner = scanner;
+                // 在后台扫描曲目，让窗口立即呈现加载界面而不阻塞启动
+                StartupLoader.StartBackgroundLoad(StaticSettings.GamePath);
             }
 
             if (!WebViewHelper.IsRuntimeAvailable())

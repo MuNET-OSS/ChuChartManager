@@ -105,12 +105,14 @@ public class MusicXml
                 var idx = (int)fumen.Difficulty;
                 if (idx < 0 || idx >= Fumens.Length) continue;
                 Fumens[idx] = fumen;
-                if (string.IsNullOrEmpty(Fumens[idx].FilePath)) continue;
+                if (!Fumens[idx].Enable || string.IsNullOrEmpty(Fumens[idx].FilePath)) continue;
                 var c2sPath = Path.Combine(MusicDirectory, Fumens[idx].FilePath);
                 if (!File.Exists(c2sPath)) continue;
-                if (string.IsNullOrEmpty(Fumens[idx].NotesDesigner))
-                    Fumens[idx].NotesDesigner = FumenData.ReadCreatorFromC2s(c2sPath);
-                Fumens[idx].NoteCount = FumenData.CountNotesFromC2s(c2sPath);
+                var needCreator = string.IsNullOrEmpty(Fumens[idx].NotesDesigner);
+                var (creator, noteCount) = FumenData.ReadC2sSummary(c2sPath, needCreator);
+                if (needCreator)
+                    Fumens[idx].NotesDesigner = creator;
+                Fumens[idx].NoteCount = noteCount;
             }
         }
     }

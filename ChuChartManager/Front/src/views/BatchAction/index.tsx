@@ -38,7 +38,7 @@ export default defineComponent({
     })
 
     return () => (
-      <div class="flex flex-col h-100dvh p-4">
+      <div class="flex flex-col h-full of-hidden p-5">
         {step.value === STEP.Select && (
           <MusicSelector
             musicList={allMusic.value}

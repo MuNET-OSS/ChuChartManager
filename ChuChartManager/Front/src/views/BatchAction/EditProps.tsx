@@ -50,22 +50,26 @@ export default defineComponent({
     }
 
     return () => (
-      <fieldset disabled={loading.value} class="border-none p-0 m-0 flex flex-col gap-3">
-        <h3 class="text-lg font-bold m-0">{t('batch.editProps')}</h3>
-        <p class="text-sm op-50 m-0">{t('batch.selected', { count: props.selectedMusic.length })}</p>
-        <div class="mt-4 max-w-md">
-          <label class="text-xs op-50 mb-1 block">{t('batch.genre')}</label>
-          <Select v-model:value={genreId.value} options={genreOptions()} />
-        </div>
-        <div class="mt-4 max-w-md">
-          <label class="text-xs op-50 mb-1 block">{t('batch.releaseTag')}</label>
-          <Select v-model:value={releaseTagId.value} options={releaseTagOptions()} />
-        </div>
-        <div class="flex justify-end gap-2 mt-4">
-          <Button onClick={props.closeModal} disabled={loading.value}>{t('batch.previous')}</Button>
-          <Button ing={loading.value} onClick={save}>{t('common.save')}</Button>
-        </div>
-      </fieldset>
+      <div class="h-full of-y-auto cst flex items-start justify-center pt-4">
+        <fieldset disabled={loading.value} class="w-full max-w-2xl rounded-2xl border border-solid border-ccm-line bg-ccm-glass backdrop-blur-md p-6 m-0 flex flex-col gap-4">
+          <div>
+            <h3 class="text-lg font-bold m-0">{t('batch.editProps')}</h3>
+            <p class="text-sm text-ccm-dim m-0 mt-1">{t('batch.selected', { count: props.selectedMusic.length })}</p>
+          </div>
+          <div class="max-w-md">
+            <label class="text-xs text-ccm-dim mb-1.5 block">{t('batch.genre')}</label>
+            <Select v-model:value={genreId.value} options={genreOptions()} />
+          </div>
+          <div class="max-w-md">
+            <label class="text-xs text-ccm-dim mb-1.5 block">{t('batch.releaseTag')}</label>
+            <Select v-model:value={releaseTagId.value} options={releaseTagOptions()} />
+          </div>
+          <div class="flex justify-end gap-2 mt-2 pt-3 border-t border-solid border-ccm-line-subtle">
+            <Button onClick={props.closeModal} disabled={loading.value}>{t('batch.previous')}</Button>
+            <Button ing={loading.value} onClick={save}>{t('common.save')}</Button>
+          </div>
+        </fieldset>
+      </div>
     )
   },
 })

@@ -254,7 +254,7 @@ export default defineComponent({
             )
           })()}
           <span
-            class="i-mdi-delete-outline text-4.5 op-25 hover:op-70 cursor-pointer flex-shrink-0 hover:text-red-5 transition-colors"
+            class="i-mdi-delete-outline text-4.5 op-35 hover:op-100 cursor-pointer flex-shrink-0 hover:text-ccm-danger transition-colors"
             onClick={() => confirmDelete({ type: item.type, id: item.id, name: item.name, assetDir: item.assetDir })}
           />
         </div>
@@ -262,42 +262,46 @@ export default defineComponent({
     }
 
     return () => (
-      <div class="flex flex-col h-full">
-        <div class="flex items-center gap-4 p-4 border-b border-solid border-ccm-line">
-          <h2 class="text-xl font-bold m-0 flex-shrink-0">{t('resource.title')}</h2>
-          <div class="flex gap-1 flex-wrap">
+      <div class="flex flex-col h-full of-hidden">
+        <div class="flex items-center gap-4 px-5 py-3.5 border-b border-solid border-ccm-line bg-ccm-surface shrink-0 flex-wrap">
+          <h2 class="text-lg font-bold m-0 flex-shrink-0 flex items-center gap-2">
+            <span class="i-mdi-package-variant-closed text-5.5 text-ccm-accent" />
+            <span>{t('resource.title')}</span>
+          </h2>
+          <div class="flex gap-1.5 flex-wrap">
             {RESOURCE_TYPES.map(rt => (
-              <button
+              <div
                 key={rt.key}
+                role="button"
                 class={[
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm border border-solid transition-all cursor-pointer',
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border border-solid transition-all cursor-pointer select-none',
                   activeType.value === rt.key
-                    ? 'bg-ccm-active border-ccm-accent text-ccm-accent'
+                    ? 'bg-ccm-accent-soft border-ccm-accent text-ccm-accent'
                     : 'bg-transparent border-ccm-line-strong text-ccm-dim hover:bg-ccm-hover',
                 ]}
                 onClick={() => { activeType.value = rt.key }}
               >
                 <span class={[rt.icon, 'text-4']} />
                 {t(rt.labelKey)}
-              </button>
+              </div>
             ))}
           </div>
         </div>
 
-        <div class="flex items-center gap-3 px-4 py-3 border-b border-solid border-ccm-line">
-          <TextInput v-model:value={search.value} placeholder={t('resource.search')} />
-          <span class="text-xs op-40 flex-shrink-0">{filteredItems.value.length} {t('resource.items')}</span>
+        <div class="flex items-center gap-3 px-5 py-3 border-b border-solid border-ccm-line-subtle bg-ccm-surface shrink-0">
+          <TextInput v-model:value={search.value} placeholder={t('resource.search')} class="max-w-md" />
+          <span class="text-xs text-ccm-dim tabular-nums flex-shrink-0">{filteredItems.value.length} {t('resource.items')}</span>
         </div>
 
         <div
           ref={scrollContainerRef}
-          class="flex-1 of-y-auto"
+          class="flex-1 min-h-0 of-y-auto cst"
           onScroll={onScroll}
         >
           {loading.value ? (
-            <div class="text-center op-40 py-8">{t('common.loading')}</div>
+            <div class="text-center op-45 py-12">{t('common.loading')}</div>
           ) : filteredItems.value.length === 0 ? (
-            <div class="text-center op-40 py-8">{t('resource.noItems')}</div>
+            <div class="text-center op-45 py-12">{t('resource.noItems')}</div>
           ) : (
             <div style={{ position: 'relative', height: `${totalHeight.value}px` }}>
               {visibleItems.value.map(renderRow)}
@@ -317,7 +321,7 @@ export default defineComponent({
             </p>
             <div class="flex justify-end gap-2">
               <Button onClick={() => { deleteTarget.value = null }}>{t('common.cancel')}</Button>
-              <Button onClick={handleDelete}>{t('common.delete')}</Button>
+              <Button danger onClick={handleDelete}>{t('common.delete')}</Button>
             </div>
           </div>
         </Modal>
