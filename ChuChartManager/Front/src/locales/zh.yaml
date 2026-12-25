@@ -61,6 +61,13 @@ about:
   updateAvailable: 有新版本可用
   viewChangelog: 查看更新日志
 startup:
+  loadingTitle: 正在加载游戏数据…
+  connecting: 正在连接本地服务…
+  initializing: 正在读取游戏目录…
+  scanningTracks: "正在扫描 {source} · {scanned} / {total} 首"
+  scanningSource: "正在扫描 {source} · 已加载 {tracks} 首 ({done}/{total})"
+  scannedTracks: "已加载 {tracks} 首曲目"
+  finalizing: 正在准备界面…
   errorTitle: 启动时发生错误
   fixPrompt: 请检查并修复以上问题，必要时手动修改或删除对应文件。
 problems:
@@ -336,6 +343,15 @@ ddsExtractor:
   noPath: 请先选择文件或文件夹
   noPathHint: 未选择文件
   extract: 提取
+  extracting: 正在提取…
+  summary: 提取结果
+  processing: "正在处理：{file}"
+  detectedFiles: "检测到 {count} 个文件"
+  extractedTotal: "共提取 {count} 个 DDS"
+  failedCount: "{count} 个失败"
+  openOutput: 打开目录
+  previewEmpty: 提取完成后可在此预览 DDS 纹理
+  previewCount: "共 {count} 张"
   done: "提取完成：{count} 个 DDS，来自 {files} 个文件"
   failed: 提取失败
 imgToDds:
@@ -347,9 +363,18 @@ imgToDds:
   bc1: BC1 / DXT1
   bc3: BC3 / DXT5
   bc7: BC7
+  bc1Hint: 无半透明通道，体积最小，适合封面与不透明贴图
+  bc3Hint: 支持完整 Alpha 透明通道，通用兼容性好
+  bc7Hint: 高压缩质量，适合渐变与精细贴图
   width: 输出宽度
   height: 输出高度
   auto: 自动
+  originalSize: 原尺寸
+  multipleOf4Warn: 目标尺寸不是 4 的倍数，BC 块压缩可能会导致边缘拉伸或报错
+  sourceResolution: 源图尺寸
+  sourceInfo: 源文件信息
+  outputResolution: 输出尺寸
+  estimatedSize: 预计体积
   generateMipMaps: 生成 Mipmap
   convert: 转换
   converting: 转换中…

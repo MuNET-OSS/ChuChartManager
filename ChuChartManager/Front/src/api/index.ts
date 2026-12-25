@@ -61,8 +61,24 @@ export async function getMusicList(source?: string): Promise<MusicListItem[]> {
   return data
 }
 
+export interface StartupLoadStatus {
+  state: 'idle' | 'loading' | 'ready' | 'error'
+  stage: string
+  currentSource: string
+  completedSources: number
+  totalSources: number
+  scannedCount: number
+  totalTracks: number
+  error: string | null
+}
+
 export async function getStartupErrors(): Promise<string[]> {
   const { data } = await apiClient.get('/api/AppStatus/GetStartupErrors')
+  return data
+}
+
+export async function getStartupLoadStatus(): Promise<StartupLoadStatus> {
+  const { data } = await apiClient.get('/api/AppStatus/GetLoadStatus')
   return data
 }
 

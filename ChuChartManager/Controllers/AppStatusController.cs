@@ -11,4 +11,10 @@ public class AppStatusController : ControllerBase
     {
         return Ok(StaticSettings.Scanner?.Errors ?? []);
     }
+
+    [HttpGet]
+    public ActionResult<StartupLoadStatus> GetLoadStatus()
+    {
+        return Ok(StartupLoader.GetStatus());
+    }
 }
