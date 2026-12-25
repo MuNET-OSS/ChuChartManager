@@ -122,52 +122,54 @@ export default defineComponent({
     }
 
     return () => (
-      <div class="flex flex-col gap-3">
-        <h3 class="text-lg font-bold m-0">{t('batch.chooseAction')}</h3>
-        <p class="text-sm op-50 m-0">{t('batch.selected', { count: props.selectedMusic.length })}</p>
+      <div class="h-full of-y-auto cst flex items-start justify-center pt-4">
+        <div class="w-full max-w-2xl rounded-2xl border border-solid border-ccm-line bg-ccm-glass backdrop-blur-md p-6 flex flex-col gap-3">
+          <h3 class="text-lg font-bold m-0">{t('batch.chooseAction')}</h3>
+          <p class="text-sm text-ccm-dim m-0">{t('batch.selected', { count: props.selectedMusic.length })}</p>
 
-        <fieldset disabled={loading.value} class="border-none p-0 m-0">
-          <div class="flex flex-col gap-2">
-            {items.map(opt => {
-              const disabled = DISABLE_ON_A000(opt.key) && hasA000()
-              if (disabled) {
+          <fieldset disabled={loading.value} class="border-none p-0 m-0 mt-1">
+            <div class="flex flex-col gap-2.5">
+              {items.map(opt => {
+                const disabled = DISABLE_ON_A000(opt.key) && hasA000()
+                if (disabled) {
+                  return (
+                    <Popover key={opt.key} trigger="hover">
+                      {{
+                        trigger: () => (
+                          <div class="flex gap-2.5 items-center op-45 cursor-not-allowed py-0.5">
+                            <span class="i-mdi-lock-outline text-4.5" />
+                            <span>{opt.label}</span>
+                          </div>
+                        ),
+                        default: () => t('batch.a000Warning'),
+                      }}
+                    </Popover>
+                  )
+                }
                 return (
-                  <Popover key={opt.key} trigger="hover">
-                    {{
-                      trigger: () => (
-                        <div class="flex gap-2 items-center op-50">
-                          <input type="radio" disabled />
-                          <label>{opt.label}</label>
-                        </div>
-                      ),
-                      default: () => t('batch.a000Warning'),
-                    }}
-                  </Popover>
+                  <Radio key={opt.key} k={opt.key} v-model:value={selected.value}>
+                    {opt.label}
+                  </Radio>
                 )
-              }
-              return (
-                <Radio key={opt.key} k={opt.key} v-model:value={selected.value}>
-                  {opt.label}
-                </Radio>
-              )
-            })}
+              })}
 
-            {SUPPORTS_SUBDIR(selected.value) && (
-              <div class="flex items-center gap-2 mt-2 max-w-xs">
-                <span class="text-sm op-60 shrink-0">{t('batch.subdir.label')}</span>
-                <Select v-model:value={subdir.value} options={subdirOptions()} />
-              </div>
-            )}
+              {SUPPORTS_SUBDIR(selected.value) && (
+                <div class="flex items-center gap-3 mt-2 pt-3 border-t border-solid border-ccm-line-subtle max-w-sm">
+                  <span class="text-sm text-ccm-dim shrink-0">{t('batch.subdir.label')}</span>
+                  <Select v-model:value={subdir.value} options={subdirOptions()} />
+                </div>
+              )}
+            </div>
+          </fieldset>
+
+          <div class="flex justify-end gap-2 mt-4 pt-3 border-t border-solid border-ccm-line-subtle">
+            <Button onClick={() => props.continue(STEP.Select)} disabled={loading.value}>
+              {t('batch.previous')}
+            </Button>
+            <Button ing={loading.value} disabled={selected.value === OPTIONS.None} onClick={proceed}>
+              {t('batch.next')}
+            </Button>
           </div>
-        </fieldset>
-
-        <div class="flex justify-end gap-2 mt-4">
-          <Button onClick={() => props.continue(STEP.Select)} disabled={loading.value}>
-            {t('batch.previous')}
-          </Button>
-          <Button ing={loading.value} disabled={selected.value === OPTIONS.None} onClick={proceed}>
-            {t('batch.next')}
-          </Button>
         </div>
       </div>
     )

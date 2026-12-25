@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ChuChartManager.Controllers;
@@ -6,6 +7,20 @@ namespace ChuChartManager.Controllers;
 [Route("api/[controller]/[action]")]
 public class DdsExtractorController : ControllerBase
 {
+    public class TargetFileInfo
+    {
+        public string Path { get; set; } = "";
+        public string Name { get; set; } = "";
+        public long SizeBytes { get; set; }
+    }
+
+    public class InspectTargetResult
+    {
+        public bool IsDirectory { get; set; }
+        public List<TargetFileInfo> Files { get; set; } = [];
+        public long TotalSizeBytes { get; set; }
+    }
+
     public class ExtractResult
     {
         public string SourceFile { get; set; } = "";
@@ -62,6 +77,94 @@ public class DdsExtractorController : ControllerBase
         thread.Join();
 
         return Ok(selected ?? "");
+    }
+
+    [HttpGet]
+    public ActionResult<InspectTargetResult> InspectTarget([FromQuery] string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return BadRequest("路径不能为空");
+
+        var safeIn = PathGuard.EnsureWithin(StaticSettings.GamePath, path);
+        if (safeIn == null)
+            return BadRequest("所选路径不在游戏目录范围内");
+
+        var files = new List<TargetFileInfo>();
+        var isDirectory = false;
+
+        if (System.IO.File.Exists(safeIn))
+        {
+            var info = new FileInfo(safeIn);
+            files.Add(new TargetFileInfo
+            {
+                Path = safeIn,
+                Name = info.Name,
+                SizeBytes = info.Length,
+            });
+        }
+        else if (Directory.Exists(safeIn))
+        {
+            isDirectory = true;
+            var matched = Directory.GetFiles(safeIn, "*.afb", SearchOption.TopDirectoryOnly)
+                .Concat(Directory.GetFiles(safeIn, "*.svo", SearchOption.TopDirectoryOnly))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in matched)
+            {
+                var info = new FileInfo(file);
+                files.Add(new TargetFileInfo
+                {
+                    Path = file,
+                    Name = info.Name,
+                    SizeBytes = info.Length,
+                });
+            }
+        }
+        else
+        {
+            return BadRequest("路径不存在");
+        }
+
+        return Ok(new InspectTargetResult
+        {
+            IsDirectory = isDirectory,
+            Files = files,
+            TotalSizeBytes = files.Sum(f => f.SizeBytes),
+        });
+    }
+
+    [HttpGet]
+    public IActionResult PreviewDds([FromQuery] string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return BadRequest("路径不能为空");
+
+        var safePath = PathGuard.EnsureWithin(StaticSettings.GamePath, path);
+        if (safePath == null || !System.IO.File.Exists(safePath))
+            return NotFound();
+
+        if (!safePath.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("仅支持 DDS 文件预览");
+
+        var png = DdsHelper.ConvertDdsToPng(safePath);
+        if (png == null)
+            return NotFound();
+
+        return File(png, "image/png");
+    }
+
+    [HttpPost]
+    public IActionResult OpenOutputDir([FromBody] string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir))
+            return BadRequest("目录不能为空");
+
+        var safeDir = PathGuard.EnsureWithin(StaticSettings.GamePath, dir);
+        if (safeDir == null || !Directory.Exists(safeDir))
+            return NotFound("目录不存在");
+
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{safeDir}\"") { UseShellExecute = true });
+        return Ok();
     }
 
     [HttpPost]

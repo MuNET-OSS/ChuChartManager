@@ -119,94 +119,159 @@ export default defineComponent({
     };
 
     return () => (
-      <div class="flex flex-col p-xy h-100dvh">
-        <div class="flex gap-2 items-center mb-2">
-          <Button variant={activeTab.value === 'genre' ? 'primary' : 'secondary'} onClick={() => { activeTab.value = 'genre'; editingId.value = -1; confirmDeleteId.value = -1; }}>{t('genre.management')}</Button>
-          <Button variant={activeTab.value === 'releaseTag' ? 'primary' : 'secondary'} onClick={() => { activeTab.value = 'releaseTag'; editingId.value = -1; confirmDeleteId.value = -1; }}>{t('releaseTag.management')}</Button>
+      <div class="flex flex-col h-full of-hidden">
+        <div class="flex gap-3 items-center px-5 py-3.5 border-b border-solid border-ccm-line bg-ccm-surface shrink-0 flex-wrap">
+          <div class="flex gap-1.5">
+            <div
+              role="button"
+              class={[
+                'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium border border-solid transition-all cursor-pointer select-none',
+                activeTab.value === 'genre'
+                  ? 'bg-ccm-accent-soft border-ccm-accent text-ccm-accent'
+                  : 'bg-transparent border-ccm-line-strong text-ccm-dim hover:bg-ccm-hover',
+              ]}
+              onClick={() => { activeTab.value = 'genre'; editingId.value = -1; confirmDeleteId.value = -1; }}
+            >
+              <span class="i-mdi-tag-multiple text-4" />
+              {t('genre.management')}
+            </div>
+            <div
+              role="button"
+              class={[
+                'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium border border-solid transition-all cursor-pointer select-none',
+                activeTab.value === 'releaseTag'
+                  ? 'bg-ccm-accent-soft border-ccm-accent text-ccm-accent'
+                  : 'bg-transparent border-ccm-line-strong text-ccm-dim hover:bg-ccm-hover',
+              ]}
+              onClick={() => { activeTab.value = 'releaseTag'; editingId.value = -1; confirmDeleteId.value = -1; }}
+            >
+              <span class="i-mdi-tag-text-outline text-4" />
+              {t('releaseTag.management')}
+            </div>
+          </div>
           <div class="grow-1" />
           <CheckBox v-model:value={showBuiltIn.value}>{t('genre.showBuiltIn')}</CheckBox>
-          <Button onClick={openCreate}>{t('common.create')}</Button>
+          <Button onClick={openCreate}>
+            <span class="i-mdi-plus text-4.5 mr-1" />
+            {t('common.create')}
+          </Button>
         </div>
 
-        <div class="of-y-auto cst grow-1">
-          <div class="flex flex-col gap-1">
-            {activeTab.value === 'genre' && list.value.map(it => {
-              const isEditing = editingId.value === it.id && it.isCustom;
-              const disabled = editingId.value >= 0 && editingId.value !== it.id;
-              const isConfirming = confirmDeleteId.value === it.id;
+        <div class="of-y-auto cst flex-1 min-h-0 p-5">
+          <div class="flex flex-col gap-2 max-w-5xl mx-auto">
+            {activeTab.value === 'genre' && (
+              list.value.length === 0 ? (
+                <div class="text-center op-45 py-12">{t('genre.empty')}</div>
+              ) : list.value.map(it => {
+                const isEditing = editingId.value === it.id && it.isCustom;
+                const disabled = editingId.value >= 0 && editingId.value !== it.id;
+                const isConfirming = confirmDeleteId.value === it.id;
 
-              return (
-                <div key={it.id} class={disabled ? 'op-30' : ''} style={{ transition: 'opacity 0.3s' }}>
-                  <div class="grid cols-[10em_2.4fr_7em] items-center gap-5 m-x">
-                    <div class="flex gap-1 c-gray-6">{it.id}<span class="op-60">@</span><span class="op-80">{it.assetDir}</span></div>
+                return (
+                  <div
+                    key={it.id}
+                    class={[
+                      'rounded-xl px-4 py-2.5 border border-solid transition-all',
+                      isEditing
+                        ? 'bg-ccm-surface border-ccm-accent/60'
+                        : 'bg-ccm-glass border-ccm-line-subtle hover:border-ccm-line-strong',
+                      disabled ? 'op-35' : '',
+                    ]}
+                  >
+                    <div class="grid cols-[11em_1fr_7.5em] items-center gap-4">
+                      <div class="flex items-center gap-1.5 text-sm font-mono text-ccm-dim">
+                        <span class="font-semibold text-ccm-text">{it.id}</span>
+                        <span class="op-50">@</span>
+                        <span class="truncate">{it.assetDir}</span>
+                      </div>
 
-                    <TextInput v-model:value={it.name} disabled={!isEditing} />
+                      <TextInput v-model:value={it.name} disabled={!isEditing} />
 
-                    {it.isCustom ? (
-                      isEditing ? (
-                        <Button variant="primary" onClick={() => saveGenre(it)}>
-                          <span class="i-material-symbols-done text-6 c-gray-6" />
-                        </Button>
-                      ) : isConfirming ? (
-                        <div onMouseleave={() => confirmDeleteId.value = -1}>
-                          <Button danger={!deleteLoad.value} variant="secondary"
-                            onClick={() => del(it.id)} ing={deleteLoad.value}>
-                            {!deleteLoad.value && <span class="i-material-symbols-delete-outline text-6 c-gray-6" />}
+                      {it.isCustom ? (
+                        isEditing ? (
+                          <Button variant="primary" onClick={() => saveGenre(it)}>
+                            <span class="i-material-symbols-done text-5" />
                           </Button>
-                        </div>
+                        ) : isConfirming ? (
+                          <div onMouseleave={() => confirmDeleteId.value = -1}>
+                            <Button class="w-full" danger={!deleteLoad.value} variant="secondary"
+                              onClick={() => del(it.id)} ing={deleteLoad.value}>
+                              {!deleteLoad.value && <span class="i-material-symbols-delete-outline text-5" />}
+                            </Button>
+                          </div>
+                        ) : (
+                          <div class="flex gap-2">
+                            <Button class="w-0 grow-1" variant="secondary" onClick={() => editingId.value = it.id}>
+                              <span class="i-material-symbols-edit text-5" />
+                            </Button>
+                            <Button class="w-0 grow-1" variant="secondary" onClick={() => confirmDeleteId.value = it.id}>
+                              <span class="i-material-symbols-delete-outline text-5" />
+                            </Button>
+                          </div>
+                        )
                       ) : (
-                        <div class="flex gap-2">
-                          <Button class="w-0 grow-1" variant="secondary" onClick={() => editingId.value = it.id}>
-                            <span class="i-material-symbols-edit text-6 c-gray-6" />
-                          </Button>
-                          <Button class="w-0 grow-1" variant="secondary" onClick={() => confirmDeleteId.value = it.id}>
-                            <span class="i-material-symbols-delete-outline text-6 c-gray-6" />
-                          </Button>
+                        <div class="flex items-center justify-center gap-1 text-xs text-ccm-faint">
+                          <span class="i-material-symbols-lock-outline text-4.5" />
+                          <span>{t('genre.builtIn')}</span>
                         </div>
-                      )
-                    ) : (
-                      <div class="i-material-symbols-edit-off text-6 c-gray-6" />
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
             {activeTab.value === 'releaseTag' && releaseTagList.value.map(it => {
               const isEditing = editingId.value === it.id && it.isCustom;
               const disabled = editingId.value >= 0 && editingId.value !== it.id;
               const isConfirming = confirmDeleteId.value === it.id;
 
               return (
-                <div key={it.id} class={disabled ? 'op-30' : ''} style={{ transition: 'opacity 0.3s' }}>
-                  <div class="grid cols-[10em_1.2fr_1.2fr_7em] items-center gap-5 m-x">
-                    <div class="flex gap-1 c-gray-6">{it.id}<span class="op-60">@</span><span class="op-80">{it.assetDir}</span></div>
+                <div
+                  key={it.id}
+                  class={[
+                    'rounded-xl px-4 py-2.5 border border-solid transition-all',
+                    isEditing
+                      ? 'bg-ccm-surface border-ccm-accent/60'
+                      : 'bg-ccm-glass border-ccm-line-subtle hover:border-ccm-line-strong',
+                    disabled ? 'op-35' : '',
+                  ]}
+                >
+                  <div class="grid cols-[11em_1fr_1fr_7.5em] items-center gap-4">
+                    <div class="flex items-center gap-1.5 text-sm font-mono text-ccm-dim">
+                      <span class="font-semibold text-ccm-text">{it.id}</span>
+                      <span class="op-50">@</span>
+                      <span class="truncate">{it.assetDir}</span>
+                    </div>
                     <TextInput v-model:value={it.versionStr} disabled={!isEditing} />
                     <TextInput v-model:value={it.titleName} disabled={!isEditing} />
 
                     {it.isCustom ? (
                       isEditing ? (
                         <Button variant="primary" onClick={() => saveReleaseTag(it)}>
-                          <span class="i-material-symbols-done text-6 c-gray-6" />
+                          <span class="i-material-symbols-done text-5" />
                         </Button>
                       ) : isConfirming ? (
                         <div onMouseleave={() => confirmDeleteId.value = -1}>
-                          <Button danger={!deleteLoad.value} variant="secondary"
+                          <Button class="w-full" danger={!deleteLoad.value} variant="secondary"
                             onClick={() => del(it.id)} ing={deleteLoad.value}>
-                            {!deleteLoad.value && <span class="i-material-symbols-delete-outline text-6 c-gray-6" />}
+                            {!deleteLoad.value && <span class="i-material-symbols-delete-outline text-5" />}
                           </Button>
                         </div>
                       ) : (
                         <div class="flex gap-2">
                           <Button class="w-0 grow-1" variant="secondary" onClick={() => editingId.value = it.id}>
-                            <span class="i-material-symbols-edit text-6 c-gray-6" />
+                            <span class="i-material-symbols-edit text-5" />
                           </Button>
                           <Button class="w-0 grow-1" variant="secondary" onClick={() => confirmDeleteId.value = it.id}>
-                            <span class="i-material-symbols-delete-outline text-6 c-gray-6" />
+                            <span class="i-material-symbols-delete-outline text-5" />
                           </Button>
                         </div>
                       )
                     ) : (
-                      <div class="i-material-symbols-edit-off text-6 c-gray-6" />
+                      <div class="flex items-center justify-center gap-1 text-xs text-ccm-faint">
+                        <span class="i-material-symbols-lock-outline text-4.5" />
+                        <span>{t('genre.builtIn')}</span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -221,11 +286,11 @@ export default defineComponent({
             default: () => (
               <div class="flex flex-col gap-3">
                 <div>
-                  <div class="ml-1 text-sm">ID</div>
+                  <div class="ml-1 text-sm text-ccm-dim mb-1">ID</div>
                   <NumberInput v-model:value={newId.value} class="w-full" min={1} />
                 </div>
                 <div>
-                  <div class="ml-1 text-sm">Opt</div>
+                  <div class="ml-1 text-sm text-ccm-dim mb-1">Opt</div>
                   <Select
                     v-model:value={newAssetDir.value}
                     options={optionDirs.value.filter(o => o.dirName !== 'A000').map(o => ({ label: o.dirName, value: o.dirName }))}
