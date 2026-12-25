@@ -37,7 +37,7 @@ public static class AcbHelper
     public static byte[] EncodeWavToHca(byte[] wavData)
     {
         var waveReader = new WaveReader();
-        var audioData = waveReader.Read(wavData);
+        var audioData = waveReader.Read(PcmWaveConverter.EnsurePcm16(wavData));
 
         var hcaWriter = new HcaWriter
         {
