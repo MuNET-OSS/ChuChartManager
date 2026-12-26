@@ -248,6 +248,40 @@ mods:
   addListItem: 添加一项
   removeListItem: 删除此项
   saving: 保存中
+  save: 保存
+  reload: 重新加载
+  unsavedChanges: 有未保存的更改
+  dllMismatchWarning: winhttp.dll 与 winmm.dll 构建指纹不一致，建议重新安装以保持版本同步
+  metaMissingTitle: 当前 AppleChu 版本缺少 v2 配置元数据
+  metaMissingHint: 请更新或重新安装包含 v2 元数据的新版 AppleChu。
+  v1MigrationNotice: 检测到旧版 v1 配置文件，保存时将自动备份为 AppleChu.toml.v1.bak 并迁移为 v2。
+  segatoolsMigrationNotice: 已从 segatools.ini 载入迁移配置，保存后将生成 AppleChu.toml 并备份旧文件到 backup 目录。
+  migratedV1Success: 配置已迁移为 v2 并保存（旧配置已备份）
+  migratedSegatoolsSuccess: "已从 segatools.ini 迁移并保存（旧文件已移入 {dir}）"
+  recordKey: 录制
+  recordingKey: 按下按键...
+  clearKey: 清除
+  enableOverride: 启用
+  autoOn: 自动（开）
+  autoOff: 自动（关）
+  aimeComDefault: 串口读卡器（默认）
+  aimeComRedirect: 串口读卡器（指定端口）
+  aimeDefaultFile: 虚拟读卡器（aime.txt）
+  aimeCustomFile: 自定义卡号文件
+  aimeExternalDll: 外部 AimeIO DLL
+  comPort: COM 端口
+  noComPorts: 未检测到串口
+  refreshComPorts: 刷新
+  virtualCard: 虚拟卡号
+  virtualCardHint: 20 位数字
+  randomCard: 随机生成
+  ctrlKeyboard: 键盘模拟
+  ctrlNative: 原装串口
+  ctrlExternalDll: 外部 ChuniIO DLL
+  ctrlSplitDll: 32 / 64 位分离 DLL
+  pickLocalDll: 选择目录 DLL
+  noLocalDlls: 目录内无可用 DLL
+  monitorHint: 0 为主显示器
   configMissingTitle: 配置文件尚未生成
   configMissingHint: 请启动一次游戏以生成配置文件，然后回到此页面继续编辑。
   saveSuccess: 配置已保存

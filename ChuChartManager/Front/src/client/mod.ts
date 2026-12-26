@@ -4,8 +4,12 @@ import axios from 'axios'
 export interface ModStatus {
   installed: boolean
   version: string
+  buildId: string
   amdaemonInstalled: boolean
   amdaemonVersion: string
+  amdaemonBuildId: string
+  dllConsistent: boolean
+  hasConfigMeta: boolean
 }
 
 export interface LocalizedText {
@@ -13,51 +17,116 @@ export interface LocalizedText {
   en: string
 }
 
-export interface ManifestSection {
-  id: string
-  label: LocalizedText
-  description?: LocalizedText
-  default_enabled?: boolean
-  always_enabled?: boolean
-  hidden?: boolean
-  entries?: ManifestEntry[]
+export interface MetaCondition {
+  path: string
+  equals: unknown
 }
 
-export interface ManifestEntry {
+export interface MetaOption {
+  value: string
+  label: LocalizedText
+}
+
+export interface MetaEntry {
   key: string
-  type: 'bool' | 'int' | 'float' | 'string' | 'string_array'
+  type: 'string' | 'bool' | 'int' | 'vk' | 'string_array' | 'enum' | 'aime_mode' | 'controller_mode'
+  optional?: boolean
+  alwaysEmit?: boolean
   default: unknown
+  initialValue?: unknown
+  example?: unknown
+  enableDefault?: unknown
   min?: number
   max?: number
-  advanced?: boolean
-  hidden?: boolean
-  options?: ManifestOption[]
-  label: LocalizedText
+  widget?: string
+  unit?: LocalizedText
+  validation?: string
+  derivedRule?: string
+  requiredWhen?: MetaCondition
+  enabledWhen?: MetaCondition
+  comment?: string
+  commentBefore?: string
+  label?: LocalizedText
   description?: LocalizedText
+  placeholder?: LocalizedText
+  options?: MetaOption[]
 }
 
-export interface ManifestOption {
-  value: string | number
+export interface MetaSection {
+  id: string
+  comment: string
+  subtable: boolean
+  entries: MetaEntry[]
+}
+
+export interface MetaCard {
+  title?: LocalizedText
+  collapsible?: boolean
+  section?: string
+  fields?: string[]
+}
+
+export interface MetaPage {
+  id: string
   label: LocalizedText
+  cards: MetaCard[]
 }
 
-export interface Manifest {
-  mod: { id: string; name: string; version: string }
-  ui: { groups: { id: string; label: LocalizedText; sections: string[] }[] }
-  config: { sections: ManifestSection[] }
+export interface AppleChuSchema {
+  schemaVersion: number
+  configVersion: number
+  exampleKeychip: string
+  header: string
+  sections: MetaSection[]
+  pages: MetaPage[]
 }
 
-export interface ModConfigSection {
-  enabled: boolean
-  entries: Record<string, unknown>
+export interface ConfigDiagnostic {
+  level: 'warning' | 'error'
+  message: string
+  field?: string | null
 }
 
-export interface ModConfig {
-  [section: string]: ModConfigSection
+export interface AppleChuConfigState {
+  values: Record<string, unknown>
+  explicit: string[]
+  derived: Record<string, unknown>
+  diagnostics: ConfigDiagnostic[]
+  valid: boolean
+  migratedFromV1: boolean
+  migratedFromSegatools: boolean
+  createdNew: boolean
+  effectiveAimedb: string
+  effectiveAimePath: string
 }
 
-interface ModConfigResponse {
-  sections: ModConfig
+export interface AppleChuConfigPayload {
+  state: AppleChuConfigState
+  aimeCard: string
+}
+
+export interface AppleChuSaveResponse {
+  state: AppleChuConfigState
+  aimeCard: string
+  backupPath?: string | null
+  segatoolsBackupDir?: string | null
+}
+
+export interface ComPortInfo {
+  port: number
+  name?: string | null
+  label: string
+}
+
+export interface MonitorInfo {
+  index: number
+  label: string
+}
+
+export interface AppleChuEnvironment {
+  comPorts: ComPortInfo[]
+  monitors: MonitorInfo[]
+  localDlls: string[]
 }
 
 export interface VersionInfo {
@@ -92,34 +161,58 @@ export async function getLatestVersions(): Promise<LatestVersions | null> {
   }
 }
 
-function isNotFound(error: unknown): boolean {
-  return axios.isAxiosError(error) && error.response?.status === 404
+function isNotFoundOrUnsupported(error: unknown): boolean {
+  return axios.isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 422)
 }
 
-export async function getModManifest(modId: string): Promise<Manifest | null> {
+export async function getAppleChuSchema(): Promise<AppleChuSchema | null> {
   try {
-    const { data } = await apiClient.get(`/api/mod/manifest/${modId}`)
+    const { data } = await apiClient.get<AppleChuSchema>('/api/mod/applechu/schema')
     return data
   } catch (error) {
-    if (isNotFound(error)) return null
+    if (isNotFoundOrUnsupported(error)) return null
     throw error
   }
 }
 
-export async function getModConfig(modId: string): Promise<ModConfig | null> {
+export async function getAppleChuConfig(): Promise<AppleChuConfigPayload | null> {
   try {
-    const { data } = await apiClient.get<ModConfigResponse>(`/api/mod/config/${modId}`)
-    return data.sections
+    const { data } = await apiClient.get<AppleChuConfigPayload>('/api/mod/applechu/config')
+    return data
   } catch (error) {
-    if (isNotFound(error)) return null
+    if (isNotFoundOrUnsupported(error)) return null
     throw error
   }
+}
+
+export async function validateAppleChuConfig(values: Record<string, unknown>): Promise<AppleChuConfigState> {
+  const { data } = await apiClient.post<AppleChuConfigState>('/api/mod/applechu/validate', { values })
+  return data
+}
+
+export async function saveAppleChuConfig(
+  values: Record<string, unknown>,
+  aimeCard: string,
+  aimeCardDirty: boolean,
+): Promise<AppleChuSaveResponse> {
+  const { data } = await apiClient.put<AppleChuSaveResponse>('/api/mod/applechu/config', {
+    values,
+    aimeCard,
+    aimeCardDirty,
+  })
+  return data
+}
+
+export async function getAppleChuEnvironment(): Promise<AppleChuEnvironment> {
+  const { data } = await apiClient.get<AppleChuEnvironment>('/api/mod/applechu/environment')
+  return data
+}
+
+export async function generateRandomAimeCard(): Promise<string> {
+  const { data } = await apiClient.post<{ card: string }>('/api/mod/applechu/random-aime-card')
+  return data.card
 }
 
 export async function installAppleChu(channel: AppleChuChannel): Promise<void> {
   await apiClient.post('/api/mod/install-applechu', { channel })
-}
-
-export async function saveModConfig(modId: string, sections: ModConfig): Promise<void> {
-  await apiClient.put(`/api/mod/config/${modId}`, { sections })
 }

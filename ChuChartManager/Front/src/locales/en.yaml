@@ -248,6 +248,40 @@ mods:
   addListItem: Add item
   removeListItem: Remove item
   saving: Saving
+  save: Save
+  reload: Reload
+  unsavedChanges: Unsaved changes
+  dllMismatchWarning: winhttp.dll and winmm.dll build fingerprints do not match. Reinstall AppleChu to keep them in sync.
+  metaMissingTitle: Current AppleChu DLL lacks v2 config metadata
+  metaMissingHint: Update or reinstall a newer AppleChu build that includes v2 config metadata.
+  v1MigrationNotice: Legacy v1 config detected. Saving will back it up as AppleChu.toml.v1.bak and migrate to v2.
+  segatoolsMigrationNotice: Loaded migrated settings from segatools.ini. Saving will write AppleChu.toml and move legacy files into backup/.
+  migratedV1Success: Config migrated to v2 and saved (legacy config backed up)
+  migratedSegatoolsSuccess: "Migrated from segatools.ini and saved (legacy files moved to {dir})"
+  recordKey: Record
+  recordingKey: Press key...
+  clearKey: Clear
+  enableOverride: Enable
+  autoOn: Auto (On)
+  autoOff: Auto (Off)
+  aimeComDefault: Serial reader (Default)
+  aimeComRedirect: Serial reader (Specific COM)
+  aimeDefaultFile: Virtual reader (aime.txt)
+  aimeCustomFile: Custom card file
+  aimeExternalDll: External AimeIO DLL
+  comPort: COM Port
+  noComPorts: No COM ports detected
+  refreshComPorts: Refresh
+  virtualCard: Virtual Card
+  virtualCardHint: 20 digits
+  randomCard: Random
+  ctrlKeyboard: Keyboard emulation
+  ctrlNative: Native serial
+  ctrlExternalDll: External ChuniIO DLL
+  ctrlSplitDll: Split 32 / 64-bit DLLs
+  pickLocalDll: Pick local DLL
+  noLocalDlls: No DLLs in bin/
+  monitorHint: 0 = primary display
   configMissingTitle: Config file has not been generated
   configMissingHint: Please start the game once to generate the config file, then return here to edit it.
   saveSuccess: Config saved
