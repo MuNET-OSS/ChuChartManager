@@ -583,8 +583,8 @@ const copyExportOptions = computed(() => {
               :class="['flex gap-5 h-20 w-full p-2 my-1 rd-md relative cursor-pointer transition-colors', theme.listItemHover, (selectedMusic?.id === music.id && selectedMusic?.assetDir === music.assetDir) && theme.listItem]"
               @click="selectMusic(music)"
             >
-              <img v-if="music.hasJacket" :src="getJacketUrl(music.id, music.assetDir)" class="h-16 w-16 object-fill shrink-0" loading="lazy" />
-              <div v-else class="h-16 w-16 shrink-0 bg-ccm-surface-2 flex items-center justify-center text-xs op-40 rd">?</div>
+              <img v-if="music.hasJacket" :src="getJacketUrl(music.id, music.assetDir)" class="h-16 w-16 rounded-lg object-cover shrink-0" loading="lazy" />
+              <div v-else class="h-16 w-16 shrink-0 bg-ccm-surface-2 flex items-center justify-center text-xs op-40 rounded-lg">?</div>
               <div class="flex flex-col grow-1 w-0">
                 <div class="text-xs op-50">{{ String(music.id).padStart(4, '0') }}</div>
                 <div class="text-ellipsis of-hidden ws-nowrap flex items-center gap-1">
@@ -616,7 +616,7 @@ const copyExportOptions = computed(() => {
             <span class="text-sm op-50">{{ t('music.a000Hint') }}</span>
           </template>
           <template v-else>
-            <Button :class="deleteConfirm && 'bg-red-400! text-white!'" :ing="deleteLoading" @click="handleDelete" @mouseleave="deleteConfirm = false">{{ deleteConfirm ? t('music.deleteConfirm') : t('common.delete') }}</Button>
+            <Button :danger="deleteConfirm" :class="deleteConfirm && 'bg-ccm-danger! text-white!'" :ing="deleteLoading" @click="handleDelete" @mouseleave="deleteConfirm = false">{{ deleteConfirm ? t('music.deleteConfirm') : t('common.delete') }}</Button>
             <Button @click="onSave">{{ t('common.save') }}</Button>
           </template>
         </template>
@@ -647,11 +647,11 @@ const copyExportOptions = computed(() => {
           </div>
         </div>
 
-        <div class="space-y-3">
-          <div><label class="block text-sm op-60 mb-1">{{ t('music.songTitle') }}</label><TextInput v-model:value="editName" :disabled="isA000" /></div>
-          <div><label class="block text-sm op-60 mb-1">{{ t('music.artist') }}</label><TextInput v-model:value="editArtist" :disabled="isA000" /></div>
-          <div><label class="block text-sm op-60 mb-1">{{ t('music.genre') }}</label><Select :options="genreEditOptions" v-model:value="editGenreId" :disabled="isA000" /></div>
-          <div><label class="block text-sm op-60 mb-1">{{ t('music.releaseTag') }}</label><Select :options="releaseTagEditOptions" v-model:value="editReleaseTagId" :disabled="isA000" /></div>
+        <div class="space-y-3 p-5 rounded-xl border border-solid border-ccm-line bg-ccm-glass backdrop-blur-md">
+          <div><label class="block text-sm text-ccm-dim mb-1">{{ t('music.songTitle') }}</label><TextInput v-model:value="editName" :disabled="isA000" /></div>
+          <div><label class="block text-sm text-ccm-dim mb-1">{{ t('music.artist') }}</label><TextInput v-model:value="editArtist" :disabled="isA000" /></div>
+          <div><label class="block text-sm text-ccm-dim mb-1">{{ t('music.genre') }}</label><Select :options="genreEditOptions" v-model:value="editGenreId" :disabled="isA000" /></div>
+          <div><label class="block text-sm text-ccm-dim mb-1">{{ t('music.releaseTag') }}</label><Select :options="releaseTagEditOptions" v-model:value="editReleaseTagId" :disabled="isA000" /></div>
         </div>
 
         <div class="flex items-center gap-2 mt-4">

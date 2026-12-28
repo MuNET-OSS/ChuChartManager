@@ -40,7 +40,7 @@ export default defineComponent({
           <TransitionVertical>
             {props.gamePath && (
               <div class="flex flex-col items-center gap-2">
-                <div class={['text-sm px-4 py-2 rounded-lg', props.pathValid ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800']}>
+                <div class={['text-sm px-4 py-2 rounded-lg', props.pathValid ? 'bg-ccm-success-soft text-ccm-success' : 'bg-ccm-danger-soft text-ccm-danger']}>
                   {props.pathValid ? t('oobe.selectedPath') : pathError.value}: {props.gamePath}
                 </div>
               </div>

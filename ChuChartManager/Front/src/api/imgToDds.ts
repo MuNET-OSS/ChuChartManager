@@ -1,4 +1,4 @@
-import { apiClient } from './index'
+import { apiClient, getBaseUrl } from './index'
 
 export interface ConvertImgToDdsRequest {
   sourcePath: string
@@ -8,7 +8,35 @@ export interface ConvertImgToDdsRequest {
   generateMipMaps?: boolean
 }
 
-export async function convertImgToDds(params: ConvertImgToDdsRequest): Promise<void> {
+export interface ImageInfoResult {
+  width: number
+  height: number
+  fileSizeBytes: number
+  format: string
+}
+
+export interface ConvertImgToDdsResult {
+  fileName: string
+  sizeBytes: number
+  elapsedMs: number
+}
+
+export async function openToolsImageFileDialog(): Promise<string> {
+  const { data } = await apiClient.post('/api/Tools/OpenImageFileDialog')
+  return data
+}
+
+export function getToolsImagePreviewUrl(path: string): string {
+  return `${getBaseUrl()}/api/Tools/PreviewImage?path=${encodeURIComponent(path)}`
+}
+
+export async function getImageInfo(path: string): Promise<ImageInfoResult> {
+  const { data } = await apiClient.get('/api/Tools/GetImageInfo', { params: { path } })
+  return data
+}
+
+export async function convertImgToDds(params: ConvertImgToDdsRequest): Promise<ConvertImgToDdsResult> {
+  const startedAt = performance.now()
   const response = await apiClient.post('/api/Tools/ConvertImageToDds', params, {
     responseType: 'blob',
   })
@@ -29,4 +57,10 @@ export async function convertImgToDds(params: ConvertImgToDdsRequest): Promise<v
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
+
+  return {
+    fileName,
+    sizeBytes: blob.size,
+    elapsedMs: Math.max(1, Math.round(performance.now() - startedAt)),
+  }
 }

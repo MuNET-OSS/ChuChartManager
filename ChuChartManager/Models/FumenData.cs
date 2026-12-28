@@ -69,31 +69,70 @@ public class FumenData
 
     public static string ReadCreatorFromC2s(string c2sPath)
     {
-        foreach (var line in File.ReadLines(c2sPath))
-        {
-            if (!line.StartsWith("CREATOR")) continue;
-            var parts = line.Split('\t', 2);
-            return parts.Length >= 2 ? parts[1].Trim() : "";
-        }
-        return "";
+        return ReadC2sSummary(c2sPath, readCreator: true).Creator;
     }
-
-    private static readonly HashSet<string> NoteTypes = new(StringComparer.Ordinal)
-    {
-        "TAP", "CHR", "HLD", "SLD", "SLC", "FLK",
-        "AIR", "AUR", "AUL", "AHD", "ADW", "ADL", "ADR", "MNE"
-    };
 
     public static int CountNotesFromC2s(string c2sPath)
     {
+        return ReadC2sSummary(c2sPath, readCreator: false).NoteCount;
+    }
+
+    // 单次扫描原始 UTF-8 字节同时获取谱师与音符数，避免每首曲目重复读盘及逐行字符串分配
+    public static (string Creator, int NoteCount) ReadC2sSummary(string c2sPath, bool readCreator)
+    {
+        var data = File.ReadAllBytes(c2sPath);
+        var span = data.AsSpan();
+        var creator = "";
+        var foundCreator = !readCreator;
         var count = 0;
-        foreach (var line in File.ReadLines(c2sPath))
+
+        var pos = 0;
+        while (pos < span.Length)
         {
-            var tab = line.IndexOf('\t');
-            if (tab <= 0) continue;
-            if (NoteTypes.Contains(line[..tab]))
+            var lineEnd = span[pos..].IndexOf((byte)'\n');
+            var line = lineEnd >= 0 ? span.Slice(pos, lineEnd) : span[pos..];
+            pos = lineEnd >= 0 ? pos + lineEnd + 1 : span.Length;
+
+            if (line.Length < 4) continue;
+
+            if (line[3] == (byte)'\t' && IsNoteTag(line[0], line[1], line[2]))
+            {
                 count++;
+                continue;
+            }
+
+            if (!foundCreator && line.Length > 8 && line.StartsWith("CREATOR\t"u8))
+            {
+                var value = line[8..];
+                if (value.Length > 0 && value[^1] == (byte)'\r')
+                    value = value[..^1];
+                creator = System.Text.Encoding.UTF8.GetString(value).Trim();
+                foundCreator = true;
+            }
         }
-        return count;
+
+        return (creator, count);
+    }
+
+    private static bool IsNoteTag(byte a, byte b, byte c)
+    {
+        return (a, b, c) switch
+        {
+            ((byte)'T', (byte)'A', (byte)'P') => true,
+            ((byte)'C', (byte)'H', (byte)'R') => true,
+            ((byte)'H', (byte)'L', (byte)'D') => true,
+            ((byte)'S', (byte)'L', (byte)'D') => true,
+            ((byte)'S', (byte)'L', (byte)'C') => true,
+            ((byte)'F', (byte)'L', (byte)'K') => true,
+            ((byte)'A', (byte)'I', (byte)'R') => true,
+            ((byte)'A', (byte)'U', (byte)'R') => true,
+            ((byte)'A', (byte)'U', (byte)'L') => true,
+            ((byte)'A', (byte)'H', (byte)'D') => true,
+            ((byte)'A', (byte)'D', (byte)'W') => true,
+            ((byte)'A', (byte)'D', (byte)'L') => true,
+            ((byte)'A', (byte)'D', (byte)'R') => true,
+            ((byte)'M', (byte)'N', (byte)'E') => true,
+            _ => false,
+        };
     }
 }

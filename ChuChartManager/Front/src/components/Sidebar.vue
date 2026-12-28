@@ -123,12 +123,16 @@ const handleRefresh = async () => {
     background: var(--ccm-accent)
     color: var(--ccm-accent-fg)
     font-size: 0.85rem
+    font-weight: 500
     white-space: nowrap
     opacity: 0
     pointer-events: none
-    transition: opacity 0.2s
+    transition: opacity 0.2s, transform 0.2s
+    transform: translateX(-4px)
+    box-shadow: 0 6px 16px var(--ccm-shadow)
     z-index: 100
 
   &:hover .tooltip
     opacity: 1
+    transform: translateX(0)
 </style>

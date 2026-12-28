@@ -1,4 +1,5 @@
 import { defineComponent, ref, computed, Transition } from 'vue';
+import { theme } from '@munet/ui';
 import { apiClient } from '@/api';
 import WelcomePage from './WelcomePage';
 import GameDirPage from './GameDirPage';
@@ -107,6 +108,10 @@ export default defineComponent({
 
     return () => (
       <div class="fixed inset-0 bg-ccm-bg flex flex-col">
+        {/* MuNET-UI 的主题样式全部写在 body:has(.root) 下，主窗口由 GlobalElementsContainer
+            渲染这个标记元素（它自带 display: none）来激活整层主题；OOBE 窗口没有这个元素，
+            --text-color 和所有组件配色都不会生效，暗色下就成了黑字压黑底 */}
+        <div class={theme.value.root} />
         <div class="flex-1 overflow-hidden relative">
           <Transition name={transitionName.value}>
             {step.value === Step.Welcome && <WelcomePage key="welcome" />}
@@ -149,7 +154,7 @@ export default defineComponent({
           {step.value < Step.ModeSelect && (
             <button
               class={['fixed bottom-6 right-6 w-14 h-14 rounded-full border-none flex items-center justify-center',
-                canGoNext.value ? 'bg-ccm-accent! hover:bg-ccm-accent-hover! cursor-pointer text-white' : 'bg-ccm-surface-2! cursor-not-allowed text-ccm-faint']}
+                canGoNext.value ? 'bg-ccm-accent! hover:bg-ccm-accent-hover! cursor-pointer text-ccm-accent-fg' : 'bg-ccm-surface-2! cursor-not-allowed text-ccm-faint']}
               onClick={() => canGoNext.value && goNext()}
               disabled={!canGoNext.value}
             >

@@ -122,21 +122,31 @@ export default defineComponent({
     })
 
     return () => (
-      <div class="flex flex-col gap-3 h-full">
-        <TextInput placeholder={t('batch.searchPlaceholder')} v-model:value={filter.value} />
-        <NConfigProvider theme={isDark.value ? darkTheme : null}>
-          <NDataTable
-            columns={columns.value}
-            data={props.musicList}
-            virtualScroll
-            maxHeight="calc(100dvh - 12rem)"
-            minRowHeight={80}
-            rowKey={(row: MusicListItem) => `${row.assetDir}:${row.id}`}
-            v-model:checkedRowKeys={checkedKeys.value}
-          />
-        </NConfigProvider>
-        <div class="flex items-center justify-between">
-          <span class="text-xs op-40">{props.musicList.length} {t('batch.totalMusic')}</span>
+      <div class="flex flex-col gap-3 h-full min-h-0">
+        <div class="flex items-center gap-3 shrink-0">
+          <TextInput placeholder={t('batch.searchPlaceholder')} v-model:value={filter.value} class="flex-1" />
+          <span class="text-xs text-ccm-dim tabular-nums shrink-0">
+            {checkedKeys.value.length > 0
+              ? `${checkedKeys.value.length} / ${props.musicList.length} ${t('batch.totalMusic')}`
+              : `${props.musicList.length} ${t('batch.totalMusic')}`}
+          </span>
+        </div>
+        <div class="flex-1 min-h-0 rounded-xl border border-solid border-ccm-line bg-ccm-glass backdrop-blur-md of-hidden flex flex-col">
+          <NConfigProvider theme={isDark.value ? darkTheme : null} class="flex-1 min-h-0 flex flex-col">
+            <NDataTable
+              class="flex-1 min-h-0"
+              flexHeight
+              columns={columns.value}
+              data={props.musicList}
+              virtualScroll
+              minRowHeight={80}
+              rowKey={(row: MusicListItem) => `${row.assetDir}:${row.id}`}
+              v-model:checkedRowKeys={checkedKeys.value}
+            />
+          </NConfigProvider>
+        </div>
+        <div class="flex items-center justify-between shrink-0 pt-1">
+          <span class="text-xs text-ccm-dim tabular-nums">{props.musicList.length} {t('batch.totalMusic')}</span>
           <Button onClick={() => props.continue()} disabled={!checkedKeys.value.length}>{t('batch.next')}</Button>
         </div>
       </div>
