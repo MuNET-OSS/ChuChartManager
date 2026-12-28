@@ -186,7 +186,7 @@ public class AudioHelper : IDisposable
 
     public static byte[]? EncodeWavToHca(byte[] wavData)
     {
-        using var wavStream = new MemoryStream(wavData);
+        using var wavStream = new MemoryStream(PcmWaveConverter.EnsurePcm16(wavData));
         var options = new Options { KeyCode = ChuniHcaKey };
         return ConvertStream.ConvertFile(options, wavStream, FileType.Wave, FileType.Hca);
     }
