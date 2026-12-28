@@ -1,63 +1,20 @@
-import { apiClient } from '@/api'
-import axios from 'axios'
+import { apiClient, isWebView } from '@/api'
 
 export interface ModStatus {
+  targetBinDir: string
   installed: boolean
   version: string
+  buildId: string
   amdaemonInstalled: boolean
   amdaemonVersion: string
-}
-
-export interface LocalizedText {
-  zh: string
-  en: string
-}
-
-export interface ManifestSection {
-  id: string
-  label: LocalizedText
-  description?: LocalizedText
-  default_enabled?: boolean
-  always_enabled?: boolean
-  hidden?: boolean
-  entries?: ManifestEntry[]
-}
-
-export interface ManifestEntry {
-  key: string
-  type: 'bool' | 'int' | 'float' | 'string' | 'string_array'
-  default: unknown
-  min?: number
-  max?: number
-  advanced?: boolean
-  hidden?: boolean
-  options?: ManifestOption[]
-  label: LocalizedText
-  description?: LocalizedText
-}
-
-export interface ManifestOption {
-  value: string | number
-  label: LocalizedText
-}
-
-export interface Manifest {
-  mod: { id: string; name: string; version: string }
-  ui: { groups: { id: string; label: LocalizedText; sections: string[] }[] }
-  config: { sections: ManifestSection[] }
-}
-
-export interface ModConfigSection {
-  enabled: boolean
-  entries: Record<string, unknown>
-}
-
-export interface ModConfig {
-  [section: string]: ModConfigSection
-}
-
-interface ModConfigResponse {
-  sections: ModConfig
+  amdaemonBuildId: string
+  guiInstalled: boolean
+  guiPath: string
+  guiVersion: string
+  guiBuildId: string
+  dllConsistent: boolean
+  guiConsistent: boolean
+  isLegacyVersion: boolean
 }
 
 export interface VersionInfo {
@@ -69,57 +26,93 @@ export interface VersionInfo {
 export interface LatestVersions {
   applechu: VersionInfo
   amdaemon: VersionInfo
+  gui: VersionInfo
+  updateRecommended: boolean
   ci?: {
     version: string
     commit: string
     createdAt: string
+    publishedAt?: number
   }
+}
+
+export interface InstallResponse {
+  postUpdateDlls: boolean
+  useInstallerSelectDir: boolean
+  status: ModStatus
 }
 
 export type AppleChuChannel = 'release' | 'ci'
 
+export interface GuiBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type AppleChuGuiState = 'idle' | 'starting' | 'running' | 'reloaded' | 'exited' | 'detached' | 'missing' | 'error'
+
+export interface AppleChuGuiStateEvent {
+  state: AppleChuGuiState
+  message?: string | null
+}
+
 export async function getModStatus(): Promise<ModStatus> {
-  const { data } = await apiClient.get('/api/mod/status')
+  const { data } = await apiClient.get<ModStatus>('/api/mod/status')
   return data
 }
 
 export async function getLatestVersions(): Promise<LatestVersions | null> {
   try {
-    const { data } = await apiClient.get('/api/mod/latest-versions')
+    const { data } = await apiClient.get<LatestVersions>('/api/mod/latest-versions')
     return data
-  } catch {
+  }
+  catch {
     return null
   }
 }
 
-function isNotFound(error: unknown): boolean {
-  return axios.isAxiosError(error) && error.response?.status === 404
+export async function ensureAppleChuGui(channel: AppleChuChannel = 'release'): Promise<ModStatus> {
+  const { data } = await apiClient.post<ModStatus>('/api/mod/ensure-gui', { channel })
+  return data
 }
 
-export async function getModManifest(modId: string): Promise<Manifest | null> {
-  try {
-    const { data } = await apiClient.get(`/api/mod/manifest/${modId}`)
-    return data
-  } catch (error) {
-    if (isNotFound(error)) return null
-    throw error
+export async function installAppleChu(channel: AppleChuChannel): Promise<InstallResponse> {
+  const { data } = await apiClient.post<InstallResponse>('/api/mod/install-applechu', { channel })
+  return data
+}
+
+export function postAppleChuGuiMessage(payload: Record<string, unknown>): void {
+  if (!isWebView) return
+  const host = (window as unknown as { chrome?: { webview?: { postMessage?: (msg: unknown) => void } } }).chrome?.webview
+  host?.postMessage?.({ type: 'applechuGui', ...payload })
+}
+
+export function subscribeAppleChuGuiState(handler: (event: AppleChuGuiStateEvent) => void): () => void {
+  if (!isWebView) return () => {}
+  const webview = (window as unknown as {
+    chrome?: {
+      webview?: {
+        addEventListener?: (type: string, fn: (e: { data: unknown }) => void) => void
+        removeEventListener?: (type: string, fn: (e: { data: unknown }) => void) => void
+      }
+    }
+  }).chrome?.webview
+
+  if (!webview?.addEventListener) return () => {}
+
+  const listener = (e: { data: unknown }) => {
+    const data = e.data
+    if (!data || typeof data !== 'object') return
+    const record = data as Record<string, unknown>
+    if (record.type !== 'applechuGuiState') return
+    handler({
+      state: String(record.state || 'idle') as AppleChuGuiState,
+      message: typeof record.message === 'string' ? record.message : null,
+    })
   }
-}
 
-export async function getModConfig(modId: string): Promise<ModConfig | null> {
-  try {
-    const { data } = await apiClient.get<ModConfigResponse>(`/api/mod/config/${modId}`)
-    return data.sections
-  } catch (error) {
-    if (isNotFound(error)) return null
-    throw error
-  }
-}
-
-export async function installAppleChu(channel: AppleChuChannel): Promise<void> {
-  await apiClient.post('/api/mod/install-applechu', { channel })
-}
-
-export async function saveModConfig(modId: string, sections: ModConfig): Promise<void> {
-  await apiClient.put(`/api/mod/config/${modId}`, { sections })
+  webview.addEventListener('message', listener)
+  return () => webview.removeEventListener?.('message', listener)
 }

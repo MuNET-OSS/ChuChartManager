@@ -19,6 +19,7 @@ window.addEventListener('unhandledrejection', e => globalCapture(e.reason, 'Unha
 
 if ((window as any).chrome?.webview) {
   (window as any).chrome.webview.addEventListener('message', (e: any) => {
+    if (typeof e.data !== 'string' || !/^https?:\/\//i.test(e.data)) return
     ;(globalThis as any).backendUrl = e.data
     import('./api').then(m => {
       m.apiClient.defaults.baseURL = e.data

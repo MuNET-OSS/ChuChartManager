@@ -225,33 +225,42 @@ mods:
   appleChuBetaWarning: AppleChu is currently in closed beta. Features and configuration formats may change between versions
   wip: Loading...
   noMods: No Mods detected
-  search: Search features...
-  on: On
-  off: Off
   installed: Installed
   notInstalled: Not installed
   install: Install
   installing: Installing...
-  installHint: Install AppleChu to edit Mod settings here.
   installSuccess: Installed successfully
   reinstall: Reinstall
-  releaseChannel: Stable release
-  ciChannel: GitHub CI build
+  updateNow: Update Now
+  syncVersion: Sync Update
+  releaseChannel: Stable Release
+  ciChannel: CI Build
   channelUnavailable: Unavailable
-  needInstall: Installation needed
-  installedVersion: Installed version
-  latestVersion: Latest version
-  versionUnknown: Version unavailable
-  amdaemonProxy: AM Daemon proxy
-  other: Other
-  advancedOptions: Advanced options
-  addListItem: Add item
-  removeListItem: Remove item
-  saving: Saving
-  configMissingTitle: Config file has not been generated
-  configMissingHint: Please start the game once to generate the config file, then return here to edit it.
-  saveSuccess: Config saved
-  saveFailed: Save failed
+  versionUnknown: Unknown version
+  amdaemonProxy: AppleChu-AM Daemon
+  configGui: AppleChuConfig
+  guiMissing: Missing
+  guiMissingTitle: AppleChuConfig.exe Not Found
+  guiMissingHint: AppleChuConfig.exe is missing in the game directory. Click below to restore and embed it automatically.
+  restoreGui: Restore AppleChuConfig
+  restoringGui: Restoring...
+  restoringGuiHint: Downloading AppleChuConfig.exe from update feed...
+  guiRestored: AppleChuConfig.exe restored
+  outdatedTitle: Outdated AppleChu detected — update recommended
+  outdatedDetail: "Installed {current}, latest Release {latest}"
+  legacyVersionHint: "Legacy AppleChu binary detected (missing build ID). Updating to {latest} is recommended."
+  versionMismatchHint: Version mismatch detected between winhttp.dll, winmm.dll, and AppleChuConfig.exe. Syncing is recommended.
+  launchingGui: Launching and embedding AppleChuConfig...
+  guiExitedTitle: AppleChuConfig has exited
+  guiDetachedTitle: AppleChuConfig opened in standalone window
+  guiEmbedError: Failed to embed AppleChuConfig
+  reembedGui: Embed Back
+  openStandalone: Pop Out
+  guiHotReloaded: Detected AppleChuConfig replacement and hot-reloaded
+  channelRelease: Release
+  channelCi: CI
+  desktopOnlyTitle: Embedded AppleChuConfig is desktop-only
+  desktopOnlyHint: You are viewing CCM in a remote browser. Use the desktop window or run AppleChuConfig.exe in the game bin directory directly.
 tools:
   title: Tools
   convertChart: Chart Format Converter

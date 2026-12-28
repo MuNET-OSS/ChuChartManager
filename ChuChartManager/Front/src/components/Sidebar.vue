@@ -36,34 +36,37 @@ const handleRefresh = async () => {
 </script>
 
 <template>
-  <div class="sidebar">
+  <div class="sidebar" :class="{ 'native-overlay-active': props.active === 'mods' }">
     <div
       v-for="item in items" :key="item.key"
       class="sidebar-item"
       :class="{ active: props.active === item.key }"
+      :title="props.active === 'mods' ? item.label : undefined"
       @click="emit('update:active', item.key)"
     >
       <div v-if="props.active === item.key" class="indicator" />
       <span :class="item.icon" class="text-6" />
-      <span class="tooltip">{{ item.label }}</span>
+      <span v-if="props.active !== 'mods'" class="tooltip">{{ item.label }}</span>
     </div>
     <div class="mt-auto" />
     <div
       class="sidebar-item"
       :class="{ active: props.active === 'settings' }"
+      :title="props.active === 'mods' ? t('sidebar.settings') : undefined"
       @click="emit('update:active', 'settings')"
     >
       <div v-if="props.active === 'settings'" class="indicator" />
       <span class="i-mdi-cog text-6" />
-      <span class="tooltip">{{ t('sidebar.settings') }}</span>
+      <span v-if="props.active !== 'mods'" class="tooltip">{{ t('sidebar.settings') }}</span>
     </div>
     <div
       class="sidebar-item"
       :class="{ active: refreshing }"
+      :title="props.active === 'mods' ? t('sidebar.refresh') : undefined"
       @click="handleRefresh"
     >
       <span class="i-ic-baseline-refresh text-6" :class="{ 'animate-spin': refreshing }" />
-      <span class="tooltip">{{ t('sidebar.refresh') }}</span>
+      <span v-if="props.active !== 'mods'" class="tooltip">{{ t('sidebar.refresh') }}</span>
     </div>
     <VersionInfo />
   </div>

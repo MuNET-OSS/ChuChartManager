@@ -1,92 +1,129 @@
-using System.Diagnostics;
-using System.Globalization;
 using ChuChartManager.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Tomlyn.Model;
 
 namespace ChuChartManager.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 public class ModController(
-    AppleChuMetadataService metadataService,
-    AppleChuConfigService configService,
+    AppleChuBinaryService binaryService,
     AppleChuDownloadService downloadService) : ControllerBase
 {
-    private const string AppleChuModId = "AppleChu";
-    private const string GameProxyAsset = "winhttp.dll";
-    private const string AmdaemonProxyAsset = "winmm.dll";
-
-    public record ModStatus(
+    public sealed record ModStatus(
+        string TargetBinDir,
         bool Installed,
         string Version,
+        string BuildId,
         bool AmdaemonInstalled,
-        string AmdaemonVersion);
+        string AmdaemonVersion,
+        string AmdaemonBuildId,
+        bool GuiInstalled,
+        string GuiPath,
+        string GuiVersion,
+        string GuiBuildId,
+        bool DllConsistent,
+        bool GuiConsistent,
+        bool IsLegacyVersion);
 
-    public record ModConfigRequest(Dictionary<string, AppleChuConfigService.SectionState> Sections);
-    public record VersionInfo(string Latest, string Installed, string DownloadUrl);
-    public record InstallRequest(string? Channel);
+    public sealed record VersionInfo(string Latest, string Installed, string DownloadUrl);
+    public sealed record ChannelRequest(string? Channel);
+
+    public sealed record InstallResponse(
+        bool PostUpdateDlls,
+        bool UseInstallerSelectDir,
+        ModStatus Status);
 
     [HttpGet("status")]
     public ActionResult<ModStatus> GetStatus()
     {
-        var gamePath = StaticSettings.GamePath;
-        if (string.IsNullOrEmpty(gamePath))
-            return Ok(new ModStatus(false, "", false, ""));
-
-        var binPath = Path.Combine(gamePath, "bin");
-        var gameProxyPath = Path.Combine(binPath, GameProxyAsset);
-        var amdaemonProxyPath = Path.Combine(binPath, AmdaemonProxyAsset);
-        return Ok(new ModStatus(
-            System.IO.File.Exists(gameProxyPath),
-            ReadVersion(gameProxyPath),
-            System.IO.File.Exists(amdaemonProxyPath),
-            ReadFileVersion(amdaemonProxyPath)));
+        return Ok(ToModStatus(binaryService.InspectInstalled(StaticSettings.GamePath)));
     }
 
     [HttpGet("latest-versions")]
     public async Task<ActionResult> GetLatestVersions()
     {
         var channels = await downloadService.GetChannelsAsync(HttpContext.RequestAborted);
-        var binPath = string.IsNullOrEmpty(StaticSettings.GamePath)
-            ? ""
-            : Path.Combine(StaticSettings.GamePath, "bin");
-        var latest = channels.Release?.Version ?? "";
+        var installed = binaryService.InspectInstalled(StaticSettings.GamePath);
+        var latestRelease = channels.Release?.Version ?? "";
+
+        var primaryVersion = !string.IsNullOrEmpty(installed.WinhttpVersion)
+            ? installed.WinhttpVersion
+            : installed.GuiVersion;
+        var primaryBuildId = !string.IsNullOrEmpty(installed.WinhttpBuildId)
+            ? installed.WinhttpBuildId
+            : installed.GuiBuildId;
+
+        var anyInstalled = installed.WinhttpInstalled || installed.WinmmInstalled || installed.GuiInstalled;
+        var updateRecommended = anyInstalled && (
+            installed.IsLegacyVersion
+            || AppleChuBinaryService.IsRemoteNewer(
+                primaryVersion,
+                primaryBuildId,
+                latestRelease,
+                channels.Release?.PublishedAt));
 
         return Ok(new
         {
-            applechu = new VersionInfo(
-                latest,
-                ReadVersion(Path.Combine(binPath, GameProxyAsset)),
-                ""),
-            amdaemon = new VersionInfo(
-                latest,
-                ReadFileVersion(Path.Combine(binPath, AmdaemonProxyAsset)),
-                ""),
+            applechu = new VersionInfo(latestRelease, installed.WinhttpVersion, ""),
+            amdaemon = new VersionInfo(latestRelease, installed.WinmmVersion, ""),
+            gui = new VersionInfo(latestRelease, installed.GuiVersion, ""),
+            updateRecommended,
             ci = channels.Ci,
         });
     }
 
-    [HttpPost("install-applechu")]
-    public async Task<ActionResult> InstallAppleChu([FromBody] InstallRequest? request = null)
+    [HttpPost("ensure-gui")]
+    public async Task<ActionResult<ModStatus>> EnsureGui([FromBody] ChannelRequest? request = null)
     {
-        var gamePath = StaticSettings.GamePath;
-        if (string.IsNullOrEmpty(gamePath))
+        if (!TryGetGamePath(out var gamePath))
             return BadRequest("GamePath not set");
 
-        AppleChuDownloadService.DownloadBundle bundle;
+        byte[] guiBytes;
         try
         {
-            bundle = await downloadService.DownloadAsync(
+            guiBytes = await downloadService.DownloadGuiAsync(
                 request?.Channel ?? "release",
                 HttpContext.RequestAborted);
         }
-        catch (ArgumentException error)
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or InvalidOperationException)
         {
             return BadRequest(error.Message);
         }
-        catch (Exception error) when (error is InvalidDataException or InvalidOperationException)
+        catch (HttpRequestException error)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, $"下载 AppleChuConfig 失败: {error.Message}");
+        }
+
+        await StopEmbeddedGuiAsync();
+
+        var binPath = Path.Combine(gamePath, "bin");
+        Directory.CreateDirectory(binPath);
+        await WriteAtomicallyAsync(
+            Path.Combine(binPath, AppleChuBinaryService.ConfigGuiAsset),
+            guiBytes);
+
+        return Ok(ToModStatus(binaryService.InspectInstalled(gamePath)));
+    }
+
+    [HttpPost("install-applechu")]
+    public async Task<ActionResult<InstallResponse>> InstallAppleChu([FromBody] ChannelRequest? request = null)
+    {
+        if (!TryGetGamePath(out var gamePath))
+            return BadRequest("GamePath not set");
+
+        var before = binaryService.InspectInstalled(gamePath);
+        var hasExistingDlls = before.WinhttpInstalled || before.WinmmInstalled;
+
+        AppleChuDownloadService.DownloadResult result;
+        try
+        {
+            result = await downloadService.DownloadInstallAsync(
+                request?.Channel ?? "release",
+                hasExistingDlls,
+                HttpContext.RequestAborted);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or InvalidOperationException)
         {
             return BadRequest(error.Message);
         }
@@ -95,93 +132,41 @@ public class ModController(
             return StatusCode(StatusCodes.Status502BadGateway, $"下载 AppleChu 失败: {error.Message}");
         }
 
-        AppleChuMetadataService.Metadata metadata;
-        try
-        {
-            metadata = metadataService.Decode(bundle.GameProxy);
-        }
-        catch (InvalidDataException error)
-        {
-            return BadRequest($"winhttp.dll 未包含有效的 AppleChu 配置元数据: {error.Message}");
-        }
+        await StopEmbeddedGuiAsync();
 
         var binPath = Path.Combine(gamePath, "bin");
         Directory.CreateDirectory(binPath);
-        await WriteAtomicallyAsync(Path.Combine(binPath, GameProxyAsset), bundle.GameProxy);
-        await WriteAtomicallyAsync(Path.Combine(binPath, AmdaemonProxyAsset), bundle.AmdaemonProxy);
-        configService.CreateIfMissing(gamePath, metadata);
-        return Ok();
+
+        if (result.GameProxy != null)
+        {
+            await WriteAtomicallyAsync(
+                Path.Combine(binPath, AppleChuBinaryService.GameProxyAsset),
+                result.GameProxy);
+        }
+        if (result.AmdaemonProxy != null)
+        {
+            await WriteAtomicallyAsync(
+                Path.Combine(binPath, AppleChuBinaryService.AmdaemonProxyAsset),
+                result.AmdaemonProxy);
+        }
+        if (result.ConfigGui != null)
+        {
+            await WriteAtomicallyAsync(
+                Path.Combine(binPath, AppleChuBinaryService.ConfigGuiAsset),
+                result.ConfigGui);
+        }
+
+        var after = binaryService.InspectInstalled(gamePath);
+        var useInstallerSelectDir = !after.WinhttpInstalled && !after.WinmmInstalled && after.GuiInstalled;
+        return Ok(new InstallResponse(result.UsePostUpdateDlls, useInstallerSelectDir, ToModStatus(after)));
     }
 
-    [HttpGet("manifest/{modId}")]
-    public ActionResult<object> GetManifest(string modId)
+    private static async Task StopEmbeddedGuiAsync()
     {
-        if (!IsAppleChu(modId))
-            return NotFound();
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-
-        try
+        var browser = AppMain.BrowserWin;
+        if (browser is { IsDisposed: false })
         {
-            var metadata = metadataService.ReadInstalled(gamePath);
-            return Ok(ConvertTomlValue(metadata.Manifest));
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (InvalidDataException error)
-        {
-            return BadRequest(error.Message);
-        }
-    }
-
-    [HttpGet("config/{modId}")]
-    public ActionResult<ModConfigRequest> GetConfig(string modId)
-    {
-        if (!IsAppleChu(modId))
-            return NotFound();
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-
-        try
-        {
-            var metadata = metadataService.ReadInstalled(gamePath);
-            return Ok(new ModConfigRequest(configService.ReadOrCreate(gamePath, metadata)));
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (InvalidDataException error)
-        {
-            return BadRequest(error.Message);
-        }
-    }
-
-    [HttpPut("config/{modId}")]
-    public ActionResult SaveConfig(string modId, [FromBody] ModConfigRequest? request)
-    {
-        if (!IsAppleChu(modId))
-            return NotFound();
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-        if (request?.Sections == null)
-            return BadRequest("配置内容不能为空");
-
-        try
-        {
-            var metadata = metadataService.ReadInstalled(gamePath);
-            configService.Save(gamePath, metadata, request.Sections);
-            return Ok();
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (Exception error) when (error is InvalidDataException or ArgumentException)
-        {
-            return BadRequest(error.Message);
+            await browser.StopAppleChuGuiAsync();
         }
     }
 
@@ -191,53 +176,22 @@ public class ModController(
         return gamePath.Length > 0;
     }
 
-    private static bool IsAppleChu(string modId) =>
-        string.Equals(modId, AppleChuModId, StringComparison.OrdinalIgnoreCase);
-
-    private static string ReadFileVersion(string path)
-    {
-        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
-            return "";
-        try
-        {
-            var versionInfo = FileVersionInfo.GetVersionInfo(path);
-            var version = versionInfo.ProductVersion ?? versionInfo.FileVersion;
-            return string.IsNullOrWhiteSpace(version) || version == "0.0.0.0" ? "" : version.Trim();
-        }
-        catch
-        {
-            return "";
-        }
-    }
-
-    private string ReadVersion(string path)
-    {
-        var fileVersion = ReadFileVersion(path);
-        if (!string.IsNullOrWhiteSpace(fileVersion))
-            return fileVersion;
-
-        if (!System.IO.File.Exists(path))
-            return "";
-        try
-        {
-            var metadata = metadataService.Read(path);
-            if (metadata.Manifest.TryGetValue("mod", out var modValue)
-                && modValue is TomlTable mod
-                && mod.TryGetValue("version", out var versionValue)
-                && versionValue is string version
-                && !string.IsNullOrWhiteSpace(version))
-            {
-                return version.Trim();
-            }
-        }
-        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
-        {
-            // The normal status endpoint reports installation separately; an invalid
-            // metadata container must not turn a version lookup into a server error.
-        }
-
-        return "";
-    }
+    private static ModStatus ToModStatus(AppleChuBinaryService.InstalledBinaryStatus status) =>
+        new(
+            status.TargetBinDir,
+            status.WinhttpInstalled,
+            status.WinhttpVersion,
+            status.WinhttpBuildId,
+            status.WinmmInstalled,
+            status.WinmmVersion,
+            status.WinmmBuildId,
+            status.GuiInstalled,
+            status.GuiPath,
+            status.GuiVersion,
+            status.GuiBuildId,
+            status.DllConsistent,
+            status.GuiConsistent,
+            status.IsLegacyVersion);
 
     private static async Task WriteAtomicallyAsync(string path, byte[] contents)
     {
@@ -253,14 +207,4 @@ public class ModController(
                 System.IO.File.Delete(temporaryPath);
         }
     }
-
-    private static object? ConvertTomlValue(object? value) => value switch
-    {
-        TomlTable table => table.ToDictionary(pair => pair.Key, pair => ConvertTomlValue(pair.Value)),
-        TomlTableArray tableArray => tableArray.Select(ConvertTomlValue).ToList(),
-        TomlArray array => array.Select(ConvertTomlValue).ToList(),
-        DateTime dateTime => dateTime.ToString("O", CultureInfo.InvariantCulture),
-        DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("O", CultureInfo.InvariantCulture),
-        _ => value,
-    };
 }
