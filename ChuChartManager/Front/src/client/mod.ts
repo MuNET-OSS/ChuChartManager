@@ -1,132 +1,20 @@
-import { apiClient } from '@/api'
-import axios from 'axios'
+import { apiClient, isWebView } from '@/api'
 
 export interface ModStatus {
+  targetBinDir: string
   installed: boolean
   version: string
   buildId: string
   amdaemonInstalled: boolean
   amdaemonVersion: string
   amdaemonBuildId: string
+  guiInstalled: boolean
+  guiPath: string
+  guiVersion: string
+  guiBuildId: string
   dllConsistent: boolean
-  hasConfigMeta: boolean
-}
-
-export interface LocalizedText {
-  zh: string
-  en: string
-}
-
-export interface MetaCondition {
-  path: string
-  equals: unknown
-}
-
-export interface MetaOption {
-  value: string
-  label: LocalizedText
-}
-
-export interface MetaEntry {
-  key: string
-  type: 'string' | 'bool' | 'int' | 'vk' | 'string_array' | 'enum' | 'aime_mode' | 'controller_mode'
-  optional?: boolean
-  alwaysEmit?: boolean
-  default: unknown
-  initialValue?: unknown
-  example?: unknown
-  enableDefault?: unknown
-  min?: number
-  max?: number
-  widget?: string
-  unit?: LocalizedText
-  validation?: string
-  derivedRule?: string
-  requiredWhen?: MetaCondition
-  enabledWhen?: MetaCondition
-  comment?: string
-  commentBefore?: string
-  label?: LocalizedText
-  description?: LocalizedText
-  placeholder?: LocalizedText
-  options?: MetaOption[]
-}
-
-export interface MetaSection {
-  id: string
-  comment: string
-  subtable: boolean
-  entries: MetaEntry[]
-}
-
-export interface MetaCard {
-  title?: LocalizedText
-  collapsible?: boolean
-  section?: string
-  fields?: string[]
-}
-
-export interface MetaPage {
-  id: string
-  label: LocalizedText
-  cards: MetaCard[]
-}
-
-export interface AppleChuSchema {
-  schemaVersion: number
-  configVersion: number
-  exampleKeychip: string
-  header: string
-  sections: MetaSection[]
-  pages: MetaPage[]
-}
-
-export interface ConfigDiagnostic {
-  level: 'warning' | 'error'
-  message: string
-  field?: string | null
-}
-
-export interface AppleChuConfigState {
-  values: Record<string, unknown>
-  explicit: string[]
-  derived: Record<string, unknown>
-  diagnostics: ConfigDiagnostic[]
-  valid: boolean
-  migratedFromV1: boolean
-  migratedFromSegatools: boolean
-  createdNew: boolean
-  effectiveAimedb: string
-  effectiveAimePath: string
-}
-
-export interface AppleChuConfigPayload {
-  state: AppleChuConfigState
-  aimeCard: string
-}
-
-export interface AppleChuSaveResponse {
-  state: AppleChuConfigState
-  aimeCard: string
-  backupPath?: string | null
-  segatoolsBackupDir?: string | null
-}
-
-export interface ComPortInfo {
-  port: number
-  name?: string | null
-  label: string
-}
-
-export interface MonitorInfo {
-  index: number
-  label: string
-}
-
-export interface AppleChuEnvironment {
-  comPorts: ComPortInfo[]
-  monitors: MonitorInfo[]
-  localDlls: string[]
+  guiConsistent: boolean
+  isLegacyVersion: boolean
 }
 
 export interface VersionInfo {
@@ -138,81 +26,93 @@ export interface VersionInfo {
 export interface LatestVersions {
   applechu: VersionInfo
   amdaemon: VersionInfo
+  gui: VersionInfo
+  updateRecommended: boolean
   ci?: {
     version: string
     commit: string
     createdAt: string
+    publishedAt?: number
   }
+}
+
+export interface InstallResponse {
+  postUpdateDlls: boolean
+  useInstallerSelectDir: boolean
+  status: ModStatus
 }
 
 export type AppleChuChannel = 'release' | 'ci'
 
+export interface GuiBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type AppleChuGuiState = 'idle' | 'starting' | 'running' | 'reloaded' | 'exited' | 'detached' | 'missing' | 'error'
+
+export interface AppleChuGuiStateEvent {
+  state: AppleChuGuiState
+  message?: string | null
+}
+
 export async function getModStatus(): Promise<ModStatus> {
-  const { data } = await apiClient.get('/api/mod/status')
+  const { data } = await apiClient.get<ModStatus>('/api/mod/status')
   return data
 }
 
 export async function getLatestVersions(): Promise<LatestVersions | null> {
   try {
-    const { data } = await apiClient.get('/api/mod/latest-versions')
+    const { data } = await apiClient.get<LatestVersions>('/api/mod/latest-versions')
     return data
-  } catch {
+  }
+  catch {
     return null
   }
 }
 
-function isNotFoundOrUnsupported(error: unknown): boolean {
-  return axios.isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 422)
+export async function ensureAppleChuGui(channel: AppleChuChannel = 'release'): Promise<ModStatus> {
+  const { data } = await apiClient.post<ModStatus>('/api/mod/ensure-gui', { channel })
+  return data
 }
 
-export async function getAppleChuSchema(): Promise<AppleChuSchema | null> {
-  try {
-    const { data } = await apiClient.get<AppleChuSchema>('/api/mod/applechu/schema')
-    return data
-  } catch (error) {
-    if (isNotFoundOrUnsupported(error)) return null
-    throw error
+export async function installAppleChu(channel: AppleChuChannel): Promise<InstallResponse> {
+  const { data } = await apiClient.post<InstallResponse>('/api/mod/install-applechu', { channel })
+  return data
+}
+
+export function postAppleChuGuiMessage(payload: Record<string, unknown>): void {
+  if (!isWebView) return
+  const host = (window as unknown as { chrome?: { webview?: { postMessage?: (msg: unknown) => void } } }).chrome?.webview
+  host?.postMessage?.({ type: 'applechuGui', ...payload })
+}
+
+export function subscribeAppleChuGuiState(handler: (event: AppleChuGuiStateEvent) => void): () => void {
+  if (!isWebView) return () => {}
+  const webview = (window as unknown as {
+    chrome?: {
+      webview?: {
+        addEventListener?: (type: string, fn: (e: { data: unknown }) => void) => void
+        removeEventListener?: (type: string, fn: (e: { data: unknown }) => void) => void
+      }
+    }
+  }).chrome?.webview
+
+  if (!webview?.addEventListener) return () => {}
+
+  const listener = (e: { data: unknown }) => {
+    const data = e.data
+    if (!data || typeof data !== 'object') return
+    const record = data as Record<string, unknown>
+    if (record.type !== 'applechuGuiState') return
+    handler({
+      state: String(record.state || 'idle') as AppleChuGuiState,
+      message: typeof record.message === 'string' ? record.message : null,
+    })
   }
-}
 
-export async function getAppleChuConfig(): Promise<AppleChuConfigPayload | null> {
-  try {
-    const { data } = await apiClient.get<AppleChuConfigPayload>('/api/mod/applechu/config')
-    return data
-  } catch (error) {
-    if (isNotFoundOrUnsupported(error)) return null
-    throw error
-  }
-}
-
-export async function validateAppleChuConfig(values: Record<string, unknown>): Promise<AppleChuConfigState> {
-  const { data } = await apiClient.post<AppleChuConfigState>('/api/mod/applechu/validate', { values })
-  return data
-}
-
-export async function saveAppleChuConfig(
-  values: Record<string, unknown>,
-  aimeCard: string,
-  aimeCardDirty: boolean,
-): Promise<AppleChuSaveResponse> {
-  const { data } = await apiClient.put<AppleChuSaveResponse>('/api/mod/applechu/config', {
-    values,
-    aimeCard,
-    aimeCardDirty,
-  })
-  return data
-}
-
-export async function getAppleChuEnvironment(): Promise<AppleChuEnvironment> {
-  const { data } = await apiClient.get<AppleChuEnvironment>('/api/mod/applechu/environment')
-  return data
-}
-
-export async function generateRandomAimeCard(): Promise<string> {
-  const { data } = await apiClient.post<{ card: string }>('/api/mod/applechu/random-aime-card')
-  return data.card
-}
-
-export async function installAppleChu(channel: AppleChuChannel): Promise<void> {
-  await apiClient.post('/api/mod/install-applechu', { channel })
+  webview.addEventListener('message', listener)
+  return () => webview.removeEventListener?.('message', listener)
 }

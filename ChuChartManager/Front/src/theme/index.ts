@@ -67,19 +67,30 @@ function tokenHex(name: string, fallback: string, over?: string) {
   }
 }
 
-/** 把原生窗口（标题栏 + 窗口底色）染成和界面一致的颜色 */
+/** 同步原生窗口与内嵌主题 */
 function syncWindowChrome() {
   const host = (window as any).chrome?.webview
   if (!host?.postMessage) return
 
   const dark = isDark.value
   const bg = tokenHex('--ccm-bg', dark ? '#1c1a1b' : '#fdfbfb')
+  const surface = tokenHex('--ccm-surface', dark ? '#252324' : '#faf6ee', bg)
 
   host.postMessage({
     type: 'setTheme',
     dark,
     bg,
+    surface,
+    surface2: tokenHex('--ccm-surface-2', dark ? '#2c292b' : '#f4eee2', bg),
+    hover: tokenHex('--ccm-hover', dark ? '#363235' : '#f2eadc', bg),
+    active: tokenHex('--ccm-active', dark ? '#47353b' : '#eadbc0', bg),
     fg: tokenHex('--ccm-text', dark ? '#ffffff' : '#1a1a1a', bg),
-    line: tokenHex('--ccm-line', dark ? '#3a3638' : '#e5e7eb'),
+    textDim: tokenHex('--ccm-text-dim', dark ? '#b4aeb1' : '#6e685e', bg),
+    line: tokenHex('--ccm-line', dark ? '#3a3638' : '#e5e7eb', bg),
+    lineStrong: tokenHex('--ccm-line-strong', dark ? '#524c4f' : '#d8cebc', bg),
+    accent: tokenHex('--ccm-accent', dark ? '#e0839b' : '#d19b00', bg),
+    accentHover: tokenHex('--ccm-accent-hover', dark ? '#ee9db2' : '#9e6e00', bg),
+    accentFg: tokenHex('--ccm-accent-fg', dark ? '#101010' : '#ffffff', bg),
+    accentSoft: tokenHex('--ccm-accent-soft', dark ? '#47353b' : '#f2dfb8', bg),
   })
 }

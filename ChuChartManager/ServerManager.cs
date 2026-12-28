@@ -86,8 +86,6 @@ public static class ServerManager
             .AddSingleton<Services.MateCatalogService>()
             .AddSingleton<Services.MateThumbnailService>()
             .AddSingleton<Services.AppleChuBinaryService>()
-            .AddSingleton<Services.AppleChuConfigService>()
-            .AddSingleton<Services.AppleChuEnvironmentService>()
             .AddSingleton<Services.AppleChuDownloadService>()
             .AddEndpointsApiExplorer()
             .Configure<FormOptions>(x =>

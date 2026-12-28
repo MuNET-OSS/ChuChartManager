@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using ChuChartManager.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,95 +8,122 @@ namespace ChuChartManager.Controllers;
 [Route("api/[controller]")]
 public class ModController(
     AppleChuBinaryService binaryService,
-    AppleChuConfigService configService,
-    AppleChuEnvironmentService environmentService,
     AppleChuDownloadService downloadService) : ControllerBase
 {
-    private const string GameProxyAsset = "winhttp.dll";
-    private const string AmdaemonProxyAsset = "winmm.dll";
-    private const string ConfiguratorAsset = "AppleChuConfig.exe";
-
-    public record ModStatus(
+    public sealed record ModStatus(
+        string TargetBinDir,
         bool Installed,
         string Version,
         string BuildId,
         bool AmdaemonInstalled,
         string AmdaemonVersion,
         string AmdaemonBuildId,
+        bool GuiInstalled,
+        string GuiPath,
+        string GuiVersion,
+        string GuiBuildId,
         bool DllConsistent,
-        bool HasConfigMeta);
+        bool GuiConsistent,
+        bool IsLegacyVersion);
 
-    public record VersionInfo(string Latest, string Installed, string DownloadUrl);
-    public record InstallRequest(string? Channel);
+    public sealed record VersionInfo(string Latest, string Installed, string DownloadUrl);
+    public sealed record ChannelRequest(string? Channel);
 
-    public record AppleChuConfigResponse(
-        [property: JsonPropertyName("state")] AppleChuConfigService.ConfigState State,
-        [property: JsonPropertyName("aimeCard")] string AimeCard);
-
-    public record AppleChuValidateRequest(
-        [property: JsonPropertyName("values")] Dictionary<string, object?> Values);
-
-    public record AppleChuSaveRequest(
-        [property: JsonPropertyName("values")] Dictionary<string, object?> Values,
-        [property: JsonPropertyName("aimeCard")] string? AimeCard,
-        [property: JsonPropertyName("aimeCardDirty")] bool AimeCardDirty);
-
-    public record AppleChuSaveResponse(
-        [property: JsonPropertyName("state")] AppleChuConfigService.ConfigState State,
-        [property: JsonPropertyName("aimeCard")] string AimeCard,
-        [property: JsonPropertyName("backupPath")] string? BackupPath,
-        [property: JsonPropertyName("segatoolsBackupDir")] string? SegatoolsBackupDir);
+    public sealed record InstallResponse(
+        bool PostUpdateDlls,
+        bool UseInstallerSelectDir,
+        ModStatus Status);
 
     [HttpGet("status")]
     public ActionResult<ModStatus> GetStatus()
     {
-        var gamePath = StaticSettings.GamePath ?? "";
-        var info = binaryService.InspectInstalled(gamePath);
-        return Ok(new ModStatus(
-            info.WinhttpInstalled,
-            info.WinhttpVersion,
-            info.WinhttpBuildId,
-            info.WinmmInstalled,
-            info.WinmmVersion,
-            info.WinmmBuildId,
-            info.DllConsistent,
-            info.HasConfigMeta));
+        return Ok(ToModStatus(binaryService.InspectInstalled(StaticSettings.GamePath)));
     }
 
     [HttpGet("latest-versions")]
     public async Task<ActionResult> GetLatestVersions()
     {
         var channels = await downloadService.GetChannelsAsync(HttpContext.RequestAborted);
-        var info = binaryService.InspectInstalled(StaticSettings.GamePath ?? "");
-        var latest = channels.Release?.Version ?? "";
+        var installed = binaryService.InspectInstalled(StaticSettings.GamePath);
+        var latestRelease = channels.Release?.Version ?? "";
+
+        var primaryVersion = !string.IsNullOrEmpty(installed.WinhttpVersion)
+            ? installed.WinhttpVersion
+            : installed.GuiVersion;
+        var primaryBuildId = !string.IsNullOrEmpty(installed.WinhttpBuildId)
+            ? installed.WinhttpBuildId
+            : installed.GuiBuildId;
+
+        var anyInstalled = installed.WinhttpInstalled || installed.WinmmInstalled || installed.GuiInstalled;
+        var updateRecommended = anyInstalled && (
+            installed.IsLegacyVersion
+            || AppleChuBinaryService.IsRemoteNewer(
+                primaryVersion,
+                primaryBuildId,
+                latestRelease,
+                channels.Release?.PublishedAt));
 
         return Ok(new
         {
-            applechu = new VersionInfo(latest, info.WinhttpVersion, ""),
-            amdaemon = new VersionInfo(latest, info.WinmmVersion, ""),
+            applechu = new VersionInfo(latestRelease, installed.WinhttpVersion, ""),
+            amdaemon = new VersionInfo(latestRelease, installed.WinmmVersion, ""),
+            gui = new VersionInfo(latestRelease, installed.GuiVersion, ""),
+            updateRecommended,
             ci = channels.Ci,
         });
     }
 
-    [HttpPost("install-applechu")]
-    public async Task<ActionResult> InstallAppleChu([FromBody] InstallRequest? request = null)
+    [HttpPost("ensure-gui")]
+    public async Task<ActionResult<ModStatus>> EnsureGui([FromBody] ChannelRequest? request = null)
     {
-        var gamePath = StaticSettings.GamePath;
-        if (string.IsNullOrEmpty(gamePath))
+        if (!TryGetGamePath(out var gamePath))
             return BadRequest("GamePath not set");
 
-        AppleChuDownloadService.DownloadBundle bundle;
+        byte[] guiBytes;
         try
         {
-            bundle = await downloadService.DownloadAsync(
+            guiBytes = await downloadService.DownloadGuiAsync(
                 request?.Channel ?? "release",
                 HttpContext.RequestAborted);
         }
-        catch (ArgumentException error)
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or InvalidOperationException)
         {
             return BadRequest(error.Message);
         }
-        catch (Exception error) when (error is InvalidDataException or InvalidOperationException)
+        catch (HttpRequestException error)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, $"下载 AppleChuConfig 失败: {error.Message}");
+        }
+
+        await StopEmbeddedGuiAsync();
+
+        var binPath = Path.Combine(gamePath, "bin");
+        Directory.CreateDirectory(binPath);
+        await WriteAtomicallyAsync(
+            Path.Combine(binPath, AppleChuBinaryService.ConfigGuiAsset),
+            guiBytes);
+
+        return Ok(ToModStatus(binaryService.InspectInstalled(gamePath)));
+    }
+
+    [HttpPost("install-applechu")]
+    public async Task<ActionResult<InstallResponse>> InstallAppleChu([FromBody] ChannelRequest? request = null)
+    {
+        if (!TryGetGamePath(out var gamePath))
+            return BadRequest("GamePath not set");
+
+        var before = binaryService.InspectInstalled(gamePath);
+        var hasExistingDlls = before.WinhttpInstalled || before.WinmmInstalled;
+
+        AppleChuDownloadService.DownloadResult result;
+        try
+        {
+            result = await downloadService.DownloadInstallAsync(
+                request?.Channel ?? "release",
+                hasExistingDlls,
+                HttpContext.RequestAborted);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or InvalidOperationException)
         {
             return BadRequest(error.Message);
         }
@@ -106,175 +132,66 @@ public class ModController(
             return StatusCode(StatusCodes.Status502BadGateway, $"下载 AppleChu 失败: {error.Message}");
         }
 
-        var winhttpBuild = binaryService.ExtractBuildId(bundle.GameProxy);
-        var winmmBuild = binaryService.ExtractBuildId(bundle.AmdaemonProxy);
-        if (winhttpBuild != null && winmmBuild != null
-            && !string.Equals(winhttpBuild.Raw, winmmBuild.Raw, StringComparison.Ordinal))
-        {
-            return BadRequest("下载包中的 winhttp.dll 与 winmm.dll 构建指纹不一致");
-        }
+        await StopEmbeddedGuiAsync();
 
         var binPath = Path.Combine(gamePath, "bin");
         Directory.CreateDirectory(binPath);
 
-        var winhttpPath = Path.Combine(binPath, GameProxyAsset);
-        var winmmPath = Path.Combine(binPath, AmdaemonProxyAsset);
-        byte[]? prevWinhttp = System.IO.File.Exists(winhttpPath)
-            ? await System.IO.File.ReadAllBytesAsync(winhttpPath)
-            : null;
-
-        try
+        if (result.GameProxy != null)
         {
-            await WriteAtomicallyAsync(winhttpPath, bundle.GameProxy);
-            try
-            {
-                await WriteAtomicallyAsync(winmmPath, bundle.AmdaemonProxy);
-            }
-            catch
-            {
-                if (prevWinhttp != null)
-                    await WriteAtomicallyAsync(winhttpPath, prevWinhttp);
-                else if (System.IO.File.Exists(winhttpPath))
-                    System.IO.File.Delete(winhttpPath);
-                throw;
-            }
-
-            if (bundle.ConfiguratorExe != null)
-                await WriteAtomicallyAsync(Path.Combine(binPath, ConfiguratorAsset), bundle.ConfiguratorExe);
+            await WriteAtomicallyAsync(
+                Path.Combine(binPath, AppleChuBinaryService.GameProxyAsset),
+                result.GameProxy);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        if (result.AmdaemonProxy != null)
         {
-            return BadRequest($"写入 AppleChu 文件失败，请先关闭 chusanApp.exe 和 amdaemon.exe: {error.Message}");
+            await WriteAtomicallyAsync(
+                Path.Combine(binPath, AppleChuBinaryService.AmdaemonProxyAsset),
+                result.AmdaemonProxy);
+        }
+        if (result.ConfigGui != null)
+        {
+            await WriteAtomicallyAsync(
+                Path.Combine(binPath, AppleChuBinaryService.ConfigGuiAsset),
+                result.ConfigGui);
         }
 
-        if (binaryService.TryExtractConfigMeta(bundle.GameProxy, out var extracted) && extracted != null)
-            configService.WriteInitialIfMissing(gamePath, extracted.Meta);
-
-        return Ok();
+        var after = binaryService.InspectInstalled(gamePath);
+        var useInstallerSelectDir = !after.WinhttpInstalled && !after.WinmmInstalled && after.GuiInstalled;
+        return Ok(new InstallResponse(result.UsePostUpdateDlls, useInstallerSelectDir, ToModStatus(after)));
     }
 
-    [HttpGet("applechu/schema")]
-    public ActionResult GetAppleChuSchema()
+    private static async Task StopEmbeddedGuiAsync()
     {
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-
-        try
+        var browser = AppMain.BrowserWin;
+        if (browser is { IsDisposed: false })
         {
-            var extracted = binaryService.ReadInstalledConfigMeta(gamePath);
-            return Content(extracted.RawJson, "application/json");
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (InvalidDataException error)
-        {
-            return StatusCode(StatusCodes.Status422UnprocessableEntity, error.Message);
+            await browser.StopAppleChuGuiAsync();
         }
     }
-
-    [HttpGet("applechu/config")]
-    public ActionResult<AppleChuConfigResponse> GetAppleChuConfig()
-    {
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-
-        try
-        {
-            var extracted = binaryService.ReadInstalledConfigMeta(gamePath);
-            var state = configService.Load(gamePath, extracted.Meta);
-            var aimeCard = environmentService.ReadAimeCard(gamePath, state.EffectiveAimePath);
-            return Ok(new AppleChuConfigResponse(state, aimeCard));
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (InvalidDataException error)
-        {
-            return StatusCode(StatusCodes.Status422UnprocessableEntity, error.Message);
-        }
-    }
-
-    [HttpPost("applechu/validate")]
-    public ActionResult<AppleChuConfigService.ConfigState> ValidateAppleChuConfig(
-        [FromBody] AppleChuValidateRequest? request)
-    {
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-        if (request?.Values == null)
-            return BadRequest("配置内容不能为空");
-
-        try
-        {
-            var extracted = binaryService.ReadInstalledConfigMeta(gamePath);
-            return Ok(configService.ValidatePayload(extracted.Meta, request.Values));
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (InvalidDataException error)
-        {
-            return StatusCode(StatusCodes.Status422UnprocessableEntity, error.Message);
-        }
-    }
-
-    [HttpPut("applechu/config")]
-    public ActionResult<AppleChuSaveResponse> SaveAppleChuConfig([FromBody] AppleChuSaveRequest? request)
-    {
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-        if (request?.Values == null)
-            return BadRequest("配置内容不能为空");
-
-        try
-        {
-            var extracted = binaryService.ReadInstalledConfigMeta(gamePath);
-            var validated = configService.ValidatePayload(extracted.Meta, request.Values);
-            if (!validated.Valid)
-            {
-                var firstError = validated.Diagnostics.FirstOrDefault(d => d.Level == "error")?.Message
-                                 ?? "配置校验未通过";
-                return BadRequest(firstError);
-            }
-
-            if (request.AimeCardDirty && request.AimeCard != null)
-                environmentService.SaveAimeCard(gamePath, validated.EffectiveAimePath, request.AimeCard);
-
-            var saved = configService.Save(gamePath, extracted.Meta, request.Values);
-            var aimeCard = environmentService.ReadAimeCard(gamePath, saved.State.EffectiveAimePath);
-            return Ok(new AppleChuSaveResponse(saved.State, aimeCard, saved.BackupPath, saved.SegatoolsBackupDir));
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
-        catch (Exception error) when (error is InvalidDataException or ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            return BadRequest(error.Message);
-        }
-    }
-
-    [HttpGet("applechu/environment")]
-    public ActionResult<AppleChuEnvironmentService.EnvironmentInfo> GetAppleChuEnvironment()
-    {
-        if (!TryGetGamePath(out var gamePath))
-            return BadRequest("GamePath not set");
-
-        return Ok(environmentService.Inspect(gamePath));
-    }
-
-    [HttpPost("applechu/random-aime-card")]
-    public ActionResult GetRandomAimeCard() =>
-        Ok(new { card = AppleChuEnvironmentService.GenerateRandomAimeCard() });
 
     private static bool TryGetGamePath(out string gamePath)
     {
         gamePath = StaticSettings.GamePath ?? "";
         return gamePath.Length > 0;
     }
+
+    private static ModStatus ToModStatus(AppleChuBinaryService.InstalledBinaryStatus status) =>
+        new(
+            status.TargetBinDir,
+            status.WinhttpInstalled,
+            status.WinhttpVersion,
+            status.WinhttpBuildId,
+            status.WinmmInstalled,
+            status.WinmmVersion,
+            status.WinmmBuildId,
+            status.GuiInstalled,
+            status.GuiPath,
+            status.GuiVersion,
+            status.GuiBuildId,
+            status.DllConsistent,
+            status.GuiConsistent,
+            status.IsLegacyVersion);
 
     private static async Task WriteAtomicallyAsync(string path, byte[] contents)
     {

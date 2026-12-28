@@ -1,26 +1,17 @@
-using System.Buffers.Binary;
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace ChuChartManager.Services;
 
-public sealed class AppleChuBinaryService
+public sealed partial class AppleChuBinaryService
 {
     private static readonly byte[] BuildMarkerPrefix = "APPLECHU_BUILD_ID="u8.ToArray();
-    private static readonly byte[] ConfigMetaMagic = "APPLECHU_META_V2"u8.ToArray();
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private const uint ConfigMetaVersion = 2;
-    private const int ConfigMetaHeaderLength = 56;
     private const int MaxBuildIdLength = 96;
-    private const int MaxConfigMetaLength = 4 * 1024 * 1024;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-    };
+    public const string GameProxyAsset = "winhttp.dll";
+    public const string AmdaemonProxyAsset = "winmm.dll";
+    public const string ConfigGuiAsset = "AppleChuConfig.exe";
 
     public sealed record ParsedBuildId(
         string Raw,
@@ -29,132 +20,107 @@ public sealed class AppleChuBinaryService
         string Hash);
 
     public sealed record InstalledBinaryStatus(
+        string TargetBinDir,
         bool WinhttpInstalled,
         string WinhttpVersion,
         string WinhttpBuildId,
         bool WinmmInstalled,
         string WinmmVersion,
         string WinmmBuildId,
+        bool GuiInstalled,
+        string GuiPath,
+        string GuiVersion,
+        string GuiBuildId,
         bool DllConsistent,
-        bool HasConfigMeta);
+        bool GuiConsistent,
+        bool IsLegacyVersion);
 
-    public sealed record ExtractedMeta(AppleChuConfigMeta Meta, string RawJson);
-
-    public InstalledBinaryStatus InspectInstalled(string gamePath)
+    public InstalledBinaryStatus InspectInstalled(string? gamePath)
     {
         if (string.IsNullOrWhiteSpace(gamePath))
-            return new InstalledBinaryStatus(false, "", "", false, "", "", false, false);
+        {
+            return new InstalledBinaryStatus(
+                "",
+                false, "", "",
+                false, "", "",
+                false, "", "", "",
+                false, false, false);
+        }
 
         var binPath = Path.Combine(gamePath, "bin");
-        var winhttpPath = Path.Combine(binPath, "winhttp.dll");
-        var winmmPath = Path.Combine(binPath, "winmm.dll");
+        var winhttpPath = Path.Combine(binPath, GameProxyAsset);
+        var winmmPath = Path.Combine(binPath, AmdaemonProxyAsset);
+        var guiPath = ResolveGuiPath(gamePath, binPath);
 
-        var winhttpExists = File.Exists(winhttpPath);
-        var winmmExists = File.Exists(winmmPath);
+        var (winhttpExists, winhttpVer, winhttpBuildId) = InspectBinary(winhttpPath);
+        var (winmmExists, winmmVer, winmmBuildId) = InspectBinary(winmmPath);
+        var (guiExists, guiVer, guiBuildId) = string.IsNullOrEmpty(guiPath)
+            ? (false, "", "")
+            : InspectBinary(guiPath);
 
-        string winhttpVersion = "";
-        string winhttpBuildId = "";
-        bool hasConfigMeta = false;
-        if (winhttpExists)
-        {
-            var bytes = SafeReadAllBytes(winhttpPath);
-            if (bytes != null)
-            {
-                var parsed = ExtractBuildId(bytes);
-                if (parsed != null)
-                {
-                    winhttpBuildId = parsed.Raw;
-                    winhttpVersion = parsed.Semver;
-                }
-                hasConfigMeta = TryExtractConfigMeta(bytes, out _);
-            }
-            if (string.IsNullOrEmpty(winhttpVersion))
-                winhttpVersion = ReadFileVersion(winhttpPath);
-        }
+        var dllConsistent = winhttpExists
+                            && winmmExists
+                            && !string.IsNullOrEmpty(winhttpBuildId)
+                            && string.Equals(winhttpBuildId, winmmBuildId, StringComparison.Ordinal);
 
-        string winmmVersion = "";
-        string winmmBuildId = "";
-        if (winmmExists)
-        {
-            var bytes = SafeReadAllBytes(winmmPath);
-            if (bytes != null)
-            {
-                var parsed = ExtractBuildId(bytes);
-                if (parsed != null)
-                {
-                    winmmBuildId = parsed.Raw;
-                    winmmVersion = parsed.Semver;
-                }
-            }
-            if (string.IsNullOrEmpty(winmmVersion))
-                winmmVersion = ReadFileVersion(winmmPath);
-        }
+        var guiConsistent = guiExists
+                            && (!winhttpExists
+                                || string.IsNullOrEmpty(winhttpBuildId)
+                                || string.IsNullOrEmpty(guiBuildId)
+                                || string.Equals(winhttpBuildId, guiBuildId, StringComparison.Ordinal));
 
-        var consistent = winhttpExists
-                         && winmmExists
-                         && !string.IsNullOrEmpty(winhttpBuildId)
-                         && string.Equals(winhttpBuildId, winmmBuildId, StringComparison.Ordinal);
+        // 缺少 APPLECHU_BUILD_ID 视为 v1 旧版
+        var isLegacy = (winhttpExists && string.IsNullOrEmpty(winhttpBuildId))
+                       || (winmmExists && string.IsNullOrEmpty(winmmBuildId))
+                       || (guiExists && string.IsNullOrEmpty(guiBuildId));
 
         return new InstalledBinaryStatus(
+            binPath,
             winhttpExists,
-            winhttpVersion,
+            winhttpVer,
             winhttpBuildId,
             winmmExists,
-            winmmVersion,
+            winmmVer,
             winmmBuildId,
-            consistent,
-            hasConfigMeta);
+            guiExists,
+            guiExists ? guiPath : "",
+            guiVer,
+            guiBuildId,
+            dllConsistent,
+            guiConsistent,
+            isLegacy);
     }
 
-    public ExtractedMeta ReadInstalledConfigMeta(string gamePath)
+    public static bool IsRemoteNewer(
+        string? installedVersion,
+        string? installedBuildId,
+        string? remoteVersion,
+        long? remotePublishedAt = null)
     {
-        var path = Path.Combine(gamePath, "bin", "winhttp.dll");
-        if (!File.Exists(path))
-            throw new FileNotFoundException("未找到 AppleChu winhttp.dll", path);
+        if (string.IsNullOrWhiteSpace(remoteVersion))
+            return false;
 
-        var bytes = File.ReadAllBytes(path);
-        if (!TryExtractConfigMeta(bytes, out var meta) || meta == null)
-            throw new InvalidDataException("当前安装的 winhttp.dll 未包含 AppleChu v2 配置元数据，请更新或重新安装 AppleChu");
-        return meta;
-    }
+        var parsedInstalled = TryParseSemver(installedVersion);
+        var parsedRemote = TryParseSemver(remoteVersion);
 
-    public ParsedBuildId? ExtractBuildId(ReadOnlySpan<byte> bytes)
-    {
-        var offset = 0;
-        while (offset + BuildMarkerPrefix.Length <= bytes.Length)
+        if (parsedInstalled == null)
+            return true;
+        if (parsedRemote == null)
+            return false;
+
+        var cmp = parsedRemote.Value.CompareTo(parsedInstalled.Value);
+        if (cmp != 0)
+            return cmp > 0;
+
+        // 同 semver 按构建时间戳比大小
+        if (remotePublishedAt is > 0 && !string.IsNullOrWhiteSpace(installedBuildId))
         {
-            var rel = bytes[offset..].IndexOf(BuildMarkerPrefix);
-            if (rel < 0)
-                return null;
-
-            var start = offset + rel + BuildMarkerPrefix.Length;
-            var end = Math.Min(start + MaxBuildIdLength, bytes.Length);
-            var slice = bytes[start..end];
-            var nul = slice.IndexOf((byte)0);
-            if (nul > 0)
-            {
-                var candidate = slice[..nul];
-                var valid = true;
-                for (var i = 0; i < candidate.Length; i++)
-                {
-                    var b = candidate[i];
-                    if (b < 0x21 || b > 0x7E || b == (byte)'=')
-                    {
-                        valid = false;
-                        break;
-                    }
-                }
-                if (valid)
-                {
-                    var raw = Encoding.ASCII.GetString(candidate);
-                    var parsed = ParseBuildId(raw);
-                    if (parsed != null)
-                        return parsed;
-                }
-            }
-            offset = start;
+            var build = ParseBuildId(installedBuildId);
+            if (build?.Timestamp is > 0 && (ulong)remotePublishedAt.Value > build.Timestamp.Value + 60)
+                return true;
         }
-        return null;
+
+        return false;
     }
 
     public static ParsedBuildId? ParseBuildId(string raw)
@@ -196,53 +162,99 @@ public sealed class AppleChuBinaryService
         return new ParsedBuildId(trimmed, verStr, timestamp, hash);
     }
 
-    public bool TryExtractConfigMeta(ReadOnlySpan<byte> bytes, out ExtractedMeta? result)
+    public static ParsedBuildId? ExtractBuildId(ReadOnlySpan<byte> bytes)
     {
-        result = null;
         var offset = 0;
-        while (offset + ConfigMetaHeaderLength <= bytes.Length)
+        while (offset + BuildMarkerPrefix.Length <= bytes.Length)
         {
-            var rel = bytes[offset..].IndexOf(ConfigMetaMagic);
+            var rel = bytes[offset..].IndexOf(BuildMarkerPrefix);
             if (rel < 0)
-                return false;
+                return null;
 
-            var start = offset + rel;
-            if (start + ConfigMetaHeaderLength > bytes.Length)
-                return false;
-
-            var header = bytes.Slice(start, ConfigMetaHeaderLength);
-            var version = BinaryPrimitives.ReadUInt32LittleEndian(header[16..20]);
-            var payloadLen = BinaryPrimitives.ReadUInt32LittleEndian(header[20..24]);
-            if (version == ConfigMetaVersion && payloadLen is > 0 and <= MaxConfigMetaLength)
+            var start = offset + rel + BuildMarkerPrefix.Length;
+            var end = Math.Min(start + MaxBuildIdLength, bytes.Length);
+            var slice = bytes[start..end];
+            var nul = slice.IndexOf((byte)0);
+            if (nul > 0)
             {
-                var payloadStart = start + ConfigMetaHeaderLength;
-                if ((long)payloadStart + payloadLen <= bytes.Length)
+                var candidate = slice[..nul];
+                var valid = true;
+                for (var i = 0; i < candidate.Length; i++)
                 {
-                    var payload = bytes.Slice(payloadStart, (int)payloadLen);
-                    var expectedHash = header[24..56];
-                    var actualHash = SHA256.HashData(payload);
-                    if (CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
+                    var b = candidate[i];
+                    if (b < 0x21 || b > 0x7E || b == (byte)'=')
                     {
-                        try
-                        {
-                            var json = StrictUtf8.GetString(payload);
-                            var meta = JsonSerializer.Deserialize<AppleChuConfigMeta>(json, JsonOptions);
-                            if (meta != null && meta.SchemaVersion == 2 && meta.Sections.Count > 0)
-                            {
-                                result = new ExtractedMeta(meta, json);
-                                return true;
-                            }
-                        }
-                        catch
-                        {
-                            // 魔数可能在随机字节中巧合碰撞，校验失败后继续向后扫描
-                        }
+                        valid = false;
+                        break;
                     }
                 }
+                if (valid)
+                {
+                    var raw = Encoding.ASCII.GetString(candidate);
+                    var parsed = ParseBuildId(raw);
+                    if (parsed != null)
+                        return parsed;
+                }
             }
-            offset = start + ConfigMetaMagic.Length;
+            offset = start;
         }
-        return false;
+        return null;
+    }
+
+    private static string ResolveGuiPath(string gamePath, string binPath)
+    {
+        var inBin = Path.Combine(binPath, ConfigGuiAsset);
+        if (File.Exists(inBin))
+            return inBin;
+
+        var inRoot = Path.Combine(gamePath, ConfigGuiAsset);
+        if (File.Exists(inRoot))
+            return inRoot;
+
+        return "";
+    }
+
+    private static (bool Exists, string Version, string BuildId) InspectBinary(string path)
+    {
+        if (!File.Exists(path))
+            return (false, "", "");
+
+        var version = "";
+        var buildId = "";
+        var bytes = SafeReadAllBytes(path);
+        if (bytes != null)
+        {
+            var parsed = ExtractBuildId(bytes);
+            if (parsed != null)
+            {
+                buildId = parsed.Raw;
+                version = parsed.Semver;
+            }
+        }
+
+        if (string.IsNullOrEmpty(version))
+            version = ReadFileVersion(path);
+
+        return (true, version, buildId);
+    }
+
+    private static (int Major, int Minor, int Patch)? TryParseSemver(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+
+        var match = SemverRegex().Match(raw.Trim());
+        if (!match.Success)
+            return null;
+
+        if (int.TryParse(match.Groups[1].Value, out var major)
+            && int.TryParse(match.Groups[2].Value, out var minor)
+            && int.TryParse(match.Groups[3].Value, out var patch))
+        {
+            return (major, minor, patch);
+        }
+
+        return null;
     }
 
     private static byte[]? SafeReadAllBytes(string path)
@@ -270,65 +282,7 @@ public sealed class AppleChuBinaryService
             return "";
         }
     }
+
+    [GeneratedRegex(@"v?(\d+)\.(\d+)\.(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex SemverRegex();
 }
-
-public sealed record AppleChuLocalizedText(
-    [property: JsonPropertyName("zh")] string Zh,
-    [property: JsonPropertyName("en")] string En);
-
-public sealed record AppleChuCondition(
-    [property: JsonPropertyName("path")] string Path,
-    [property: JsonPropertyName("equals")] JsonElement EqualsValue);
-
-public sealed record AppleChuMetaOption(
-    [property: JsonPropertyName("value")] string Value,
-    [property: JsonPropertyName("label")] AppleChuLocalizedText Label);
-
-public sealed record AppleChuMetaEntry(
-    [property: JsonPropertyName("key")] string Key,
-    [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("optional")] bool Optional,
-    [property: JsonPropertyName("alwaysEmit")] bool AlwaysEmit,
-    [property: JsonPropertyName("default")] JsonElement Default,
-    [property: JsonPropertyName("initialValue")] JsonElement? InitialValue,
-    [property: JsonPropertyName("example")] JsonElement? Example,
-    [property: JsonPropertyName("enableDefault")] JsonElement? EnableDefault,
-    [property: JsonPropertyName("min")] long? Min,
-    [property: JsonPropertyName("max")] long? Max,
-    [property: JsonPropertyName("widget")] string? Widget,
-    [property: JsonPropertyName("unit")] AppleChuLocalizedText? Unit,
-    [property: JsonPropertyName("validation")] string? Validation,
-    [property: JsonPropertyName("derivedRule")] string? DerivedRule,
-    [property: JsonPropertyName("requiredWhen")] AppleChuCondition? RequiredWhen,
-    [property: JsonPropertyName("enabledWhen")] AppleChuCondition? EnabledWhen,
-    [property: JsonPropertyName("comment")] string? Comment,
-    [property: JsonPropertyName("commentBefore")] string? CommentBefore,
-    [property: JsonPropertyName("label")] AppleChuLocalizedText? Label,
-    [property: JsonPropertyName("description")] AppleChuLocalizedText? Description,
-    [property: JsonPropertyName("placeholder")] AppleChuLocalizedText? Placeholder,
-    [property: JsonPropertyName("options")] List<AppleChuMetaOption>? Options);
-
-public sealed record AppleChuMetaSection(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("comment")] string Comment,
-    [property: JsonPropertyName("subtable")] bool Subtable,
-    [property: JsonPropertyName("entries")] List<AppleChuMetaEntry> Entries);
-
-public sealed record AppleChuMetaCard(
-    [property: JsonPropertyName("title")] AppleChuLocalizedText? Title,
-    [property: JsonPropertyName("collapsible")] bool Collapsible,
-    [property: JsonPropertyName("section")] string? Section,
-    [property: JsonPropertyName("fields")] List<string>? Fields);
-
-public sealed record AppleChuMetaPage(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("label")] AppleChuLocalizedText Label,
-    [property: JsonPropertyName("cards")] List<AppleChuMetaCard> Cards);
-
-public sealed record AppleChuConfigMeta(
-    [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
-    [property: JsonPropertyName("configVersion")] int ConfigVersion,
-    [property: JsonPropertyName("exampleKeychip")] string ExampleKeychip,
-    [property: JsonPropertyName("header")] string Header,
-    [property: JsonPropertyName("sections")] List<AppleChuMetaSection> Sections,
-    [property: JsonPropertyName("pages")] List<AppleChuMetaPage> Pages);

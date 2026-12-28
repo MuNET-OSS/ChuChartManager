@@ -225,67 +225,42 @@ mods:
   appleChuBetaWarning: AppleChu 目前处于内测阶段，功能和配置格式可能随版本调整
   wip: 正在加载...
   noMods: 未检测到 Mod
-  search: 搜索功能...
-  on: 开
-  off: 关
   installed: 已安装
   notInstalled: 未安装
   install: 安装
   installing: 安装中...
-  installHint: 安装 AppleChu 后即可在这里编辑 Mod 配置。
   installSuccess: 安装完成
   reinstall: 重新安装
+  updateNow: 立即更新
+  syncVersion: 同步更新
   releaseChannel: Release 稳定版
-  ciChannel: GitHub CI 版
+  ciChannel: CI 构建版
   channelUnavailable: 暂不可用
-  needInstall: 需要安装
-  installedVersion: 已安装版本
-  latestVersion: 最新版本
   versionUnknown: 版本未知
-  amdaemonProxy: AM Daemon 代理
-  other: 其他
-  advancedOptions: 高级选项
-  addListItem: 添加一项
-  removeListItem: 删除此项
-  saving: 保存中
-  save: 保存
-  reload: 重新加载
-  unsavedChanges: 有未保存的更改
-  dllMismatchWarning: winhttp.dll 与 winmm.dll 构建指纹不一致，建议重新安装以保持版本同步
-  metaMissingTitle: 当前 AppleChu 版本缺少 v2 配置元数据
-  metaMissingHint: 请更新或重新安装包含 v2 元数据的新版 AppleChu。
-  v1MigrationNotice: 检测到旧版 v1 配置文件，保存时将自动备份为 AppleChu.toml.v1.bak 并迁移为 v2。
-  segatoolsMigrationNotice: 已从 segatools.ini 载入迁移配置，保存后将生成 AppleChu.toml 并备份旧文件到 backup 目录。
-  migratedV1Success: 配置已迁移为 v2 并保存（旧配置已备份）
-  migratedSegatoolsSuccess: "已从 segatools.ini 迁移并保存（旧文件已移入 {dir}）"
-  recordKey: 录制
-  recordingKey: 按下按键...
-  clearKey: 清除
-  enableOverride: 启用
-  autoOn: 自动（开）
-  autoOff: 自动（关）
-  aimeComDefault: 串口读卡器（默认）
-  aimeComRedirect: 串口读卡器（指定端口）
-  aimeDefaultFile: 虚拟读卡器（aime.txt）
-  aimeCustomFile: 自定义卡号文件
-  aimeExternalDll: 外部 AimeIO DLL
-  comPort: COM 端口
-  noComPorts: 未检测到串口
-  refreshComPorts: 刷新
-  virtualCard: 虚拟卡号
-  virtualCardHint: 20 位数字
-  randomCard: 随机生成
-  ctrlKeyboard: 键盘模拟
-  ctrlNative: 原装串口
-  ctrlExternalDll: 外部 ChuniIO DLL
-  ctrlSplitDll: 32 / 64 位分离 DLL
-  pickLocalDll: 选择目录 DLL
-  noLocalDlls: 目录内无可用 DLL
-  monitorHint: 0 为主显示器
-  configMissingTitle: 配置文件尚未生成
-  configMissingHint: 请启动一次游戏以生成配置文件，然后回到此页面继续编辑。
-  saveSuccess: 配置已保存
-  saveFailed: 保存失败
+  amdaemonProxy: AppleChu-AM Daemon
+  configGui: AppleChuConfig
+  guiMissing: 未找到
+  guiMissingTitle: 未检测到 AppleChuConfig.exe
+  guiMissingHint: 游戏目录缺少 AppleChuConfig，点击下方按钮即可自动补齐并嵌入显示。
+  restoreGui: 补齐 AppleChuConfig
+  restoringGui: 补齐中...
+  restoringGuiHint: 正在从更新源补齐 AppleChuConfig.exe...
+  guiRestored: AppleChuConfig.exe 补齐完成
+  outdatedTitle: 检测到旧版 AppleChu，建议更新
+  outdatedDetail: "当前 {current}，最新 Release {latest}"
+  legacyVersionHint: "检测到旧版组件（缺少构建指纹），建议更新至最新 {latest}"
+  versionMismatchHint: 检测到 winhttp.dll、winmm.dll 与 AppleChuConfig.exe 版本不一致，建议同步更新。
+  launchingGui: 正在启动并嵌入 AppleChuConfig...
+  guiExitedTitle: AppleChuConfig 已退出
+  guiDetachedTitle: AppleChuConfig 已在独立窗口打开
+  guiEmbedError: 嵌入 AppleChuConfig 失败
+  reembedGui: 切回嵌入
+  openStandalone: 独立窗口
+  guiHotReloaded: 检测到 AppleChuConfig 更新，已自动热重载
+  channelRelease: 正式版
+  channelCi: CI 版
+  desktopOnlyTitle: 仅桌面端支持内嵌 AppleChuConfig
+  desktopOnlyHint: 当前为浏览器远程访问模式，请在桌面端 CCM 中打开 Mod 页，或直接在游戏 bin 目录运行 AppleChuConfig.exe。
 tools:
   title: 工具
   convertChart: 谱面格式转换
